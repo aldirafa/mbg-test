@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { rekapDariSiswa } from "@/lib/kebutuhan-khusus";
+import { jenjangTerdaftar } from "@/lib/jenjang";
 
 // Daftar sekolah yang dilayani SPPG ini -- dipakai buat dropdown target menu (satu menu
 // = satu sekolah + satu waktu makan, lihat POST /api/sppg/menu) & panel ringkasan
@@ -22,6 +23,8 @@ export async function GET() {
           id: true,
           namaSekolah: true,
           jenjang: true,
+          jenjangList: true,
+          _count: { select: { siswa: { where: { persetujuanOrangtua: { bersedia: false } } } } },
           jumlahSiswa: true,
           disabilitasData: true,
           alergiData: true,
@@ -37,8 +40,12 @@ export async function GET() {
 
   // UT Des 2026: selain input manual sekolah (disabilitasData/alergiData), tiap sekolah
   // bawa rekap otomatis dari profil per-anak yg diisi orang tua -- cuma angka, tanpa nama.
-  const sekolahList = sppg.sekolahList.map(({ siswa, ...s }) => ({
+  // + jenjang terdaftar (pilihan jenjang per menu) & JUMLAH anak yg tidak ikut program
+  // (tanpa nama -- nama cuma buat sekolah).
+  const sekolahList = sppg.sekolahList.map(({ siswa, _count, jenjangList, ...s }) => ({
     ...s,
+    jenjangTerdaftar: jenjangTerdaftar({ jenjang: s.jenjang, jenjangList }),
+    jumlahTidakIkut: _count.siswa,
     rekapOrangtua: rekapDariSiswa(siswa.flatMap((x) => (x.kebutuhanKhusus ? [x.kebutuhanKhusus] : []))),
   }));
 

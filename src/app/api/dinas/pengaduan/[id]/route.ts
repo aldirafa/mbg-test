@@ -4,24 +4,17 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { kirimNotifikasi } from "@/lib/notifikasi";
 import { formatNomorTiket } from "@/lib/pengaduan";
-
-const NEXT_STATUS: Record<string, "ditindaklanjuti" | "selesai" | undefined> = {
-  diterima: "ditindaklanjuti",
-  ditindaklanjuti: "selesai",
-};
-
-const LABEL_STATUS: Record<string, string> = {
-  diterima: "Diterima",
-  ditindaklanjuti: "Ditindaklanjuti",
-  selesai: "Selesai",
-};
+import { TRANSISI_PENGADUAN, infoStatus } from "@/lib/status";
 
 // Body opsional (kompatibel sama pemanggil lama yg PATCH tanpa body = majuin status):
-//   { majuStatus?: boolean, tanggapan?: string }
-// UT Des 2026: tanggapan = ringkasan tindak lanjut yg bisa dibaca pelapor; tiap perubahan
-// dikabari ke pelapor lewat notifikasi.
+//   { status?: <tujuan>, majuStatus?: boolean, tanggapan?: string }
+// UT Des 2026: status mengikuti kamus status lintas peran (src/lib/status.ts) --
+// diterima -> diverifikasi -> ditindaklanjuti -> selesai, atau ditutup "tidak_terbukti"
+// (wajib ada tanggapan/alasan). Tanggapan = ringkasan tindak lanjut yg dibaca pelapor; tiap
+// perubahan dikabari ke pelapor lewat notifikasi.
 const bodySchema = z
   .object({
+    status: z.enum(["diverifikasi", "ditindaklanjuti", "selesai", "tidak_terbukti"]).optional(),
     majuStatus: z.boolean().optional(),
     tanggapan: z.string().trim().max(2000).optional(),
   })
@@ -55,19 +48,28 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   const { majuStatus, tanggapan } = parsed.data;
 
-  const next = majuStatus ? NEXT_STATUS[pengaduan.status] : undefined;
-  if (majuStatus && !next) {
-    return NextResponse.json({ error: "Pengaduan ini sudah selesai" }, { status: 409 });
+  const bolehKe = TRANSISI_PENGADUAN[pengaduan.status] ?? [];
+  // "majuStatus" = langkah normal berikutnya (bukan "tidak_terbukti").
+  const tujuan = parsed.data.status ?? (majuStatus ? bolehKe.find((s) => s !== "tidak_terbukti") : undefined);
+  if ((parsed.data.status || majuStatus) && (!tujuan || !bolehKe.includes(tujuan))) {
+    return NextResponse.json(
+      { error: `Status "${infoStatus("pengaduan", pengaduan.status).label}" tidak bisa diubah ke status itu.` },
+      { status: 409 }
+    );
+  }
+  const tanggapanBaru = tanggapan !== undefined ? tanggapan : (pengaduan.tanggapan ?? "");
+  if (tujuan === "tidak_terbukti" && !tanggapanBaru) {
+    return NextResponse.json({ error: "Isi tanggapan berisi alasan laporan tidak terbukti." }, { status: 400 });
   }
   const tanggapanBerubah = tanggapan !== undefined && tanggapan !== (pengaduan.tanggapan ?? "");
-  if (!next && !tanggapanBerubah) {
+  if (!tujuan && !tanggapanBerubah) {
     return NextResponse.json({ pengaduan });
   }
 
   const updated = await prisma.pengaduan.update({
     where: { id },
     data: {
-      ...(next ? { status: next } : {}),
+      ...(tujuan ? { status: tujuan as "diverifikasi" | "ditindaklanjuti" | "selesai" | "tidak_terbukti" } : {}),
       ...(tanggapanBerubah ? { tanggapan: tanggapan || null } : {}),
     },
   });
@@ -75,7 +77,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const pelapor = pengaduan.orangtua?.userId ?? pengaduan.sekolah?.userId;
   if (pelapor) {
     const bagian = [
-      next ? `Status: ${LABEL_STATUS[next]}.` : null,
+      tujuan ? `Status: ${infoStatus("pengaduan", tujuan).label}.` : null,
       tanggapanBerubah && tanggapan ? `Tanggapan: ${tanggapan.slice(0, 300)}` : null,
     ].filter(Boolean);
     await kirimNotifikasi([pelapor], {

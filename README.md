@@ -666,3 +666,52 @@ Model baru: `RiwayatPersetujuan`, `KebutuhanKhususSiswa`, `KlarifikasiFeedbackAn
 `PersetujuanOrangtua`, `Pengaduan`, `Sekolah`. Semua aditif (cuma
 `persetujuan_orangtua.ada_alergi` yg jadi nullable) -- SQL lengkapnya di
 `docs/migrasi/2026-12-tema-a-portal-orangtua.sql`.
+
+### Hasil Usability Testing Des 2026 -- Tema B + F: Portal Sekolah & lintas peran
+
+Lanjutan Tema A (PR terpisah, di atas branch Tema A). Default kebijakan & pertanyaan untuk tim:
+**`docs/pertanyaan-tim-tema-b-f.md`**. Pertanyaan Tema D+E (SPPG & Dinas) sudah disiapkan lebih
+awal di **`docs/pertanyaan-tim-tema-d-e.md`**.
+
+**Portal Sekolah -- modul terpisah** (`sekolah-dashboard.tsx` + `src/components/sekolah/`):
+*Penerimaan Harian* (badge jumlah menunggu), *Refleksi Mingguan* (penanda belum diisi), *Profil
+Sekolah*, *Pengaduan & Rating*. Tombol "Laporkan masalah" di header; pengaduan diberi keterangan
+"isi hanya bila ada masalah" & pakai jenis/kategori/tiket yg sama dgn orang tua.
+
+**Pencatatan penerimaan** (`src/lib/penerimaan.ts`, dipakai bareng konfirmasi & koreksi):
+- Operator cukup mencatat **jam tiba** (tombol "Tiba sekarang"); zona waktu ikut data sekolah.
+  **Keterlambatan dinilai sistem dari jadwal acuan sekolah** (`Sekolah.jadwalTerimaPagi/Siang`,
+  diatur Dinas) -- `Distribusi.jadwalTerima` (snapshot) & `terlambatMenit`. Tanpa jadwal: fallback ke
+  selisih kirim->terima (perilaku lama). Cek batas 4 jam BGN tetap terpisah.
+- **Rekonsiliasi porsi** (`src/lib/rekonsiliasi.ts`): layak + tidak layak + tidak diterima = dikirim
+  (satuan porsi), dicek live di form & di server. Isian tak konsisten ditolak; selisih valid bikin
+  status Bermasalah + catatan otomatis (ikut triangulasi).
+- **Draf otomatis** per perangkat (`useDraft`, localStorage) utk form penerimaan & refleksi.
+- **Koreksi data dgn jejak audit** (`KoreksiDistribusi`): sekolah mengajukan + alasan, Dinas
+  setujui/tolak (panel "Verifikasi Koreksi Data"); data awal gak pernah ditimpa. Komplain manual
+  sekolah tetap dipertahankan saat koreksi angka disetujui.
+- Konfirmasi dobel (2 tab/dobel klik) ditolak 409 lewat update bersyarat.
+
+**Kamus status lintas peran** (`src/lib/status.ts`, `<StatusChip>`/`<KamusStatus>` dgn penjelasan
+"?" di semua portal): label distribusi dirapikan (*Menunggu konfirmasi sekolah* = proses; *Diterima
+sesuai* / *Bermasalah* = hasil). Pengaduan + status **Diverifikasi** & **Tidak terbukti** (wajib alasan);
+transisi divalidasi server. "% laporan diselesaikan" di statistik ikut menghitung tidak terbukti.
+
+**Jenjang = data registrasi** (`Sekolah.jenjangList`, panel Dinas "Registrasi Sekolah"): bisa >1
+jenjang (yayasan); sekolah cuma lihat read-only (pemilih jenjang di form sekolah dihapus). SPPG
+memilih jenjang sasaran per menu (`MenuHarian.jenjang`) dari jenjang terdaftar saja -- evaluasi gizi
+BGN mengikuti jenjang menu. Filter statistik Dinas mencakup sekolah multi-jenjang.
+
+**Lain-lain:** sekolah melihat **nama + kelas anak yg tidak ikut program** & progres persetujuan
+ortu; SPPG cuma jumlahnya (+ pengingat di form upload). Refleksi mingguan diberi **label dimensi** &
+**fakta minggu ini** di samping butir keterlambatan (teks butir tetap verbatim).
+`GET /api/sppg/pengaduan` dirampingkan (dulu ikut kirim no. WA ortu ke SPPG). Suara Anak dobel
+serentak sekarang 409, bukan 500 (ketemu lewat uji beban).
+
+**Uji beban:** `bun run uji-beban -- --base <url> --pengguna 200` (`scripts/uji-beban.mjs`); hasil
+& temuan di **`docs/uji-beban.md`** (0% gagal di 200 pengguna serentak, lokal).
+
+**Kolom & tabel Prisma baru -- WAJIB `npx prisma generate && npx prisma db push` lokal.** Model baru
+`KoreksiDistribusi` (+ enum `StatusKoreksi`), 2 nilai baru di `StatusPengaduan`, field baru di
+`Sekolah`, `MenuHarian`, `Distribusi`. SQL: `docs/migrasi/2026-12-tema-bf-sekolah.sql` (jalankan
+setelah migrasi Tema A).

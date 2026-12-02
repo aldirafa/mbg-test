@@ -11,7 +11,6 @@ import {
   SkeletonItem,
   Spinner,
   Textarea,
-  type BadgeProps,
 } from "@fluentui/react-components";
 import {
   ArrowRightRegular,
@@ -24,6 +23,8 @@ import {
 import { CollapsibleCard } from "@/components/ui/collapsible-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useAppToast } from "@/components/ui/toast";
+import { StatusChip } from "@/components/ui/status-chip";
+import { STATUS_PENGADUAN_TERTUTUP, TRANSISI_PENGADUAN } from "@/lib/status";
 import { formatTanggalPendek } from "@/lib/format";
 import {
   LABEL_PENANGGUNG_JAWAB,
@@ -50,14 +51,12 @@ type PengaduanItem = {
   siswa?: { nama: string; kelas: string | null; sekolah: { namaSekolah: string } } | null;
 };
 
-const STATUS: Record<string, { label: string; color: BadgeProps["color"] }> = {
-  diterima: { label: "Diterima", color: "warning" },
-  ditindaklanjuti: { label: "Ditindaklanjuti", color: "informative" },
-  selesai: { label: "Selesai", color: "success" },
-};
-const NEXT_LABEL: Record<string, string> = {
-  diterima: "Tandai Ditindaklanjuti",
-  ditindaklanjuti: "Tandai Selesai",
+// Label tombol per status TUJUAN (alur transisi di src/lib/status.ts).
+const LABEL_AKSI: Record<string, string> = {
+  diverifikasi: "Verifikasi",
+  ditindaklanjuti: "Tandai Ditindaklanjuti",
+  selesai: "Tandai Selesai",
+  tidak_terbukti: "Tutup: Tidak terbukti",
 };
 
 function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Promise<void> }) {
@@ -65,10 +64,10 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
   const [edit, setEdit] = useState(false);
   const [tanggapan, setTanggapan] = useState(p.tanggapan ?? "");
   const toast = useAppToast();
-  const st = STATUS[p.status] ?? { label: p.status, color: "informative" as const };
+  const aksi = TRANSISI_PENGADUAN[p.status] ?? [];
   const insiden = p.jenis === "insiden";
 
-  async function patch(body: { majuStatus?: boolean; tanggapan?: string }) {
+  async function patch(body: { status?: string; tanggapan?: string }) {
     setBusy(true);
     const res = await fetch(`/api/dinas/pengaduan/${p.id}`, {
       method: "PATCH",
@@ -92,7 +91,7 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
   return (
     <li
       className={
-        "flex flex-col gap-1.5 py-3 first:pt-0 " + (insiden && p.status !== "selesai" ? "-mx-2 rounded-fluent-m bg-danger-bg px-2 first:pt-3" : "")
+        "flex flex-col gap-1.5 py-3 first:pt-0 " + (insiden && !STATUS_PENGADUAN_TERTUTUP.includes(p.status) ? "-mx-2 rounded-fluent-m bg-danger-bg px-2 first:pt-3" : "")
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -105,9 +104,7 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
               Insiden
             </Badge>
           )}
-          <Badge appearance="tint" color={st.color} shape="rounded">
-            {st.label}
-          </Badge>
+          <StatusChip jenis="pengaduan" status={p.status} />
         </span>
       </div>
       <Caption1 className="text-fg3">{meta}</Caption1>
@@ -156,16 +153,19 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
           <Button size="small" icon={<EditRegular />} onClick={() => setEdit(true)} disabled={busy}>
             {p.tanggapan ? "Ubah tanggapan" : "Tulis tanggapan"}
           </Button>
-          {NEXT_LABEL[p.status] && (
+          {aksi.map((tujuan) => (
             <Button
+              key={tujuan}
               size="small"
-              disabled={busy}
-              onClick={() => patch({ majuStatus: true })}
+              appearance={tujuan === "tidak_terbukti" ? "subtle" : "secondary"}
+              disabled={busy || (tujuan === "tidak_terbukti" && !p.tanggapan)}
+              title={tujuan === "tidak_terbukti" && !p.tanggapan ? "Tulis tanggapan berisi alasannya dulu" : undefined}
+              onClick={() => patch({ status: tujuan })}
               icon={busy ? <Spinner size="extra-tiny" /> : <CheckmarkRegular />}
             >
-              {busy ? "Menyimpan..." : NEXT_LABEL[p.status]}
+              {LABEL_AKSI[tujuan] ?? tujuan}
             </Button>
-          )}
+          ))}
         </div>
       )}
     </li>
@@ -214,7 +214,7 @@ export function PengaduanManager() {
   return (
     <CollapsibleCard
       title="Kelola Pengaduan"
-      description="Diterima → Ditindaklanjuti → Selesai · insiden di paling atas"
+      description="Diterima → Diverifikasi → Ditindaklanjuti → Selesai · insiden di paling atas"
       icon={<ChatWarningRegular />}
     >
       <PengaduanContent />

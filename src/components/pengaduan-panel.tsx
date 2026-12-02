@@ -11,12 +11,13 @@ import {
   SkeletonItem,
   Text,
   Textarea,
-  type BadgeProps,
 } from "@fluentui/react-components";
 import { ChatWarningRegular, PersonRegular, SendRegular, WarningRegular } from "@fluentui/react-icons";
 import { SectionCard } from "@/components/ui/section-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
+import { StatusChip } from "@/components/ui/status-chip";
+import { STATUS_PENGADUAN_TERTUTUP } from "@/lib/status";
 import { useAppToast } from "@/components/ui/toast";
 import { formatTanggalPendek } from "@/lib/format";
 import {
@@ -46,11 +47,6 @@ type PengaduanItem = {
   siswa?: { nama: string } | null;
 };
 
-const STATUS: Record<string, { label: string; color: BadgeProps["color"] }> = {
-  diterima: { label: "Diterima", color: "warning" },
-  ditindaklanjuti: { label: "Ditindaklanjuti", color: "informative" },
-  selesai: { label: "Selesai", color: "success" },
-};
 
 // Fase 2, Bagian 6.5 -- kanal pengaduan trackable, beda dari komplain ringkas per-distribusi
 // (MVP). Dipakai di dashboard Sekolah/Orangtua (submit + lihat riwayat sendiri) dan SPPG
@@ -63,6 +59,7 @@ export function PengaduanPanel({
   endpoint,
   extraBody,
   title,
+  description,
   readOnly,
   showSubmitter,
   berkategori,
@@ -72,6 +69,7 @@ export function PengaduanPanel({
   endpoint: string;
   extraBody?: Record<string, unknown>;
   title?: string;
+  description?: string;
   readOnly?: boolean;
   showSubmitter?: boolean;
   berkategori?: boolean;
@@ -129,7 +127,7 @@ export function PengaduanPanel({
   }
 
   return (
-    <SectionCard title={title ?? "Pengaduan"} icon={<ChatWarningRegular />}>
+    <SectionCard title={title ?? "Pengaduan"} description={description} icon={<ChatWarningRegular />}>
       {!readOnly && (
         <div className="flex flex-col gap-3">
           {berkategori && (
@@ -213,11 +211,12 @@ export function PengaduanPanel({
           <SkeletonItem size={16} />
         </Skeleton>
       )}
-      {!loading && list.length === 0 && <EmptyState icon={<ChatWarningRegular />} title="Belum ada pengaduan" />}
+      {!loading && list.length === 0 && (
+        <EmptyState icon={<ChatWarningRegular />} title="Tidak ada pengaduan" description="Belum pernah ada laporan masalah yang dikirim." />
+      )}
       {!loading && list.length > 0 && (
         <ul className="flex flex-col divide-y divide-stroke2 border-t border-stroke2">
           {list.map((p) => {
-            const st = STATUS[p.status] ?? { label: p.status, color: "informative" as const };
             const meta = [
               p.nomor ? formatNomorTiket(p.nomor) : null,
               formatTanggalPendek(p.createdAt),
@@ -247,9 +246,7 @@ export function PengaduanPanel({
                         Insiden
                       </Badge>
                     )}
-                    <Badge appearance="tint" color={st.color} shape="rounded">
-                      {st.label}
-                    </Badge>
+                    <StatusChip jenis="pengaduan" status={p.status} />
                   </div>
                 </div>
                 {p.penanggungJawab && (
@@ -264,7 +261,7 @@ export function PengaduanPanel({
                   </div>
                 ) : (
                   p.penanggungJawab &&
-                  p.status !== "selesai" && <Caption1 className="text-fg3 italic">Belum ada tanggapan.</Caption1>
+                  !STATUS_PENGADUAN_TERTUTUP.includes(p.status) && <Caption1 className="text-fg3 italic">Belum ada tanggapan.</Caption1>
                 )}
               </li>
             );

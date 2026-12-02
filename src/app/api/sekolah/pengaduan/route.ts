@@ -2,11 +2,19 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { kirimNotifikasi } from "@/lib/notifikasi";
+import { cariPengaduanDobel } from "@/lib/pengaduan-server";
+import { KODE_KATEGORI_PENGADUAN, formatNomorTiket, labelKategori, tentukanPenanggungJawab } from "@/lib/pengaduan";
 
 // Fase 2, Bagian 6.5 -- kanal pengaduan trackable penuh, beda dari komplain ringkas
 // distribusi.catatan (MVP). distribusiId opsional -- gak harus terikat 1 pengiriman.
+//
+// UT Des 2026: sekolah juga pakai jenis/kategori + penanggung jawab otomatis (sama dgn
+// orang tua, src/lib/pengaduan.ts), & kiriman dobel ditolak.
 const bodySchema = z.object({
-  isi: z.string().min(1),
+  isi: z.string().trim().min(1, "Isi pengaduan wajib diisi").max(2000),
+  jenis: z.enum(["masukan", "keluhan", "insiden"]),
+  kategori: z.string().refine((k) => KODE_KATEGORI_PENGADUAN.includes(k), "Kategori tidak dikenal"),
   distribusiId: z.string().optional(),
 });
 
@@ -38,17 +46,50 @@ export async function POST(req: Request) {
 
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: "Data tidak valid" }, { status: 400 });
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
+  }
+  const { isi, jenis, kategori, distribusiId } = parsed.data;
+
+  const dobel = await cariPengaduanDobel({ sekolahId: sekolah.id }, isi);
+  if (dobel) {
+    return NextResponse.json(
+      { error: `Pengaduan yang sama sudah terkirim (${formatNomorTiket(dobel.nomor)}).` },
+      { status: 409 }
+    );
+  }
+  if (distribusiId) {
+    const d = await prisma.distribusi.findFirst({ where: { id: distribusiId, sekolahId: sekolah.id } });
+    if (!d) return NextResponse.json({ error: "Distribusi tidak ditemukan" }, { status: 404 });
   }
 
+  const penanggungJawab = tentukanPenanggungJawab(jenis);
   const pengaduan = await prisma.pengaduan.create({
     data: {
       sekolahId: sekolah.id,
       sppgId: sekolah.sppgId,
-      distribusiId: parsed.data.distribusiId || null,
-      isi: parsed.data.isi,
+      distribusiId: distribusiId || null,
+      isi,
+      jenis,
+      kategori,
+      penanggungJawab,
     },
   });
+
+  const penerima =
+    penanggungJawab === "dinas"
+      ? await prisma.user.findMany({ where: { role: { in: ["dinas", "admin"] } }, select: { id: true } })
+      : await prisma.user.findMany({ where: { sppg: { id: sekolah.sppgId } }, select: { id: true } });
+  await kirimNotifikasi(
+    penerima.map((u) => u.id),
+    {
+      judul:
+        jenis === "insiden"
+          ? `INSIDEN ${formatNomorTiket(pengaduan.nomor)} dari ${sekolah.namaSekolah}`
+          : `Pengaduan baru ${formatNomorTiket(pengaduan.nomor)} dari ${sekolah.namaSekolah}`,
+      isi: `${labelKategori(kategori)}: ${isi.slice(0, 200)}`,
+      tautan: penanggungJawab === "dinas" ? "/dinas" : "/sppg",
+    }
+  );
 
   return NextResponse.json({ pengaduan });
 }

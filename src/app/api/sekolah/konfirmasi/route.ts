@@ -3,10 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { checkTriangulasi } from "@/lib/triangulasi";
-import { itemGagal, ringkasanItemGagal } from "@/lib/bgn-checklist";
-import { klasifikasiKetepatanWaktu } from "@/lib/ketepatan-waktu";
-
-const BATAS_JAM = 4;
+import { hitungHasilPenerimaan } from "@/lib/penerimaan";
 
 const bodySchema = z.object({
   distribusiId: z.string(),
@@ -18,13 +15,16 @@ const bodySchema = z.object({
   checklistBgn: z.record(z.string(), z.boolean()),
 });
 
-// Alur konfirmasi penerimaan (revisi rapat tim 14 Sep): sekarang wajib isi waktu terima
-// (dicek otomatis vs batas 4 jam sejak waktuKirim), pecahan porsi umum/khusus, hasil
-// hitung layak/tidak layak, & checklist pra-penerimaan BGN penuh (src/lib/bgn-checklist.ts).
-// Kalau ADA item checklist WAJIB yang gagal, ATAU waktu terima > 4 jam sejak dikirim,
-// penerimaan diblokir -- distribusi otomatis jadi "bermasalah" (bukan "diterima") dengan
-// catatan ringkasan kegagalan, masuk ke alur yang sama kayak komplain/checkTriangulasi
-// (bukan entitas rejection baru).
+// Alur konfirmasi penerimaan (revisi rapat tim 14 Sep): waktu terima, pecahan porsi
+// umum/khusus, hasil hitung layak/tidak layak, & checklist pra-penerimaan BGN penuh
+// (src/lib/bgn-checklist.ts). Aturan status/catatan ada di src/lib/penerimaan.ts (dipakai
+// bareng persetujuan koreksi Dinas).
+//
+// UT Des 2026: (1) rekonsiliasi porsi -- isian yg gak konsisten (diterima > dikirim, layak +
+// tidak layak != diterima) DITOLAK 400 biar dibetulkan dulu; selisih yg valid (porsi kurang /
+// tidak layak) bikin distribusi "bermasalah". (2) Keterlambatan dihitung sistem dari jadwal
+// acuan sekolah (fallback kirim->terima kalau jadwal belum diatur). (3) Konfirmasi cuma
+// sekali -- salah isi diperbaiki lewat pengajuan koreksi (/api/sekolah/koreksi).
 export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user || session.user.role !== "sekolah") {
@@ -40,69 +40,81 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Data tidak valid" }, { status: 400 });
   }
-  const { distribusiId, waktuTerima, porsiDiterimaUmum, porsiDiterimaKhusus, layakCount, tidakLayakCount, checklistBgn } =
-    parsed.data;
+  const { distribusiId, waktuTerima, ...isian } = parsed.data;
 
   const waktuTerimaDate = new Date(waktuTerima);
   if (Number.isNaN(waktuTerimaDate.getTime())) {
-    return NextResponse.json({ error: "Waktu terima wajib diisi dengan tanggal/jam yang valid" }, { status: 400 });
+    return NextResponse.json({ error: "Waktu tiba wajib diisi dengan tanggal/jam yang valid" }, { status: 400 });
+  }
+  if (waktuTerimaDate.getTime() > Date.now() + 5 * 60_000) {
+    return NextResponse.json({ error: "Waktu tiba tidak boleh di masa depan" }, { status: 400 });
   }
 
   const existing = await prisma.distribusi.findFirst({
     where: { id: distribusiId, sekolahId: sekolah.id },
+    include: { menu: true },
   });
   if (!existing) {
     return NextResponse.json({ error: "Distribusi tidak ditemukan" }, { status: 404 });
   }
   if (existing.status !== "dikirim") {
-    return NextResponse.json({ error: "Distribusi ini sudah dikonfirmasi/dilaporkan sebelumnya" }, { status: 409 });
+    return NextResponse.json(
+      { error: "Distribusi ini sudah dikonfirmasi sebelumnya. Jika ada yang salah, ajukan koreksi." },
+      { status: 409 }
+    );
   }
 
-  const masalah: string[] = [];
-
-  if (existing.waktuKirim) {
-    const selisihJam = (waktuTerimaDate.getTime() - existing.waktuKirim.getTime()) / (1000 * 60 * 60);
-    if (selisihJam > BATAS_JAM) {
-      masalah.push(
-        `Waktu terima melebihi batas ${BATAS_JAM} jam sejak dikirim (selisih ${selisihJam.toFixed(1)} jam).`
-      );
+  const hasil = hitungHasilPenerimaan(
+    { waktuTerima: waktuTerimaDate, ...isian },
+    {
+      waktuKirim: existing.waktuKirim,
+      porsiUmum: existing.menu.porsiUmum,
+      porsiKhusus: existing.menu.porsiKhusus,
+      jumlahPorsi: existing.menu.jumlahPorsi,
+      untukWaktu: existing.menu.untukWaktu,
+      jadwalTerimaPagi: sekolah.jadwalTerimaPagi,
+      jadwalTerimaSiang: sekolah.jadwalTerimaSiang,
+      zonaWaktu: sekolah.zonaWaktu,
     }
+  );
+  if (hasil.galat.length > 0) {
+    return NextResponse.json({ error: hasil.galat.join(" "), galat: hasil.galat }, { status: 400 });
   }
 
-  const gagal = itemGagal(checklistBgn);
-  if (gagal.length > 0) {
-    masalah.push(ringkasanItemGagal(checklistBgn));
-  }
-
-  const bermasalah = masalah.length > 0;
-
-  // Klasifikasi ketepatan waktu (rekap statistik Dinas) -- TERPISAH dari cek batas 4 jam
-  // BGN di atas (itu tetap jadi alasan "bermasalah"; ini murni buat statistik, gak
-  // mempengaruhi status distribusi). Cuma dihitung kalau waktuKirim ada.
-  const ketepatanWaktu = existing.waktuKirim
-    ? klasifikasiKetepatanWaktu(existing.waktuKirim, waktuTerimaDate)
-    : null;
-
-  const distribusi = await prisma.distribusi.update({
-    where: { id: distribusiId },
+  // Guard balapan dobel-klik/2 tab: update cuma kalau statusnya MASIH "dikirim".
+  const { count } = await prisma.distribusi.updateMany({
+    where: { id: distribusiId, status: "dikirim" },
     data: {
-      status: bermasalah ? "bermasalah" : "diterima",
+      status: hasil.bermasalah ? "bermasalah" : "diterima",
       waktuTerima: waktuTerimaDate,
-      porsiDiterima: porsiDiterimaUmum + porsiDiterimaKhusus,
-      porsiDiterimaUmum,
-      porsiDiterimaKhusus,
-      layakCount,
-      tidakLayakCount,
-      checklistBgn,
-      ketepatanWaktu,
-      catatan: bermasalah ? masalah.join(" ") : null,
+      porsiDiterima: isian.porsiDiterimaUmum + isian.porsiDiterimaKhusus,
+      porsiDiterimaUmum: isian.porsiDiterimaUmum,
+      porsiDiterimaKhusus: isian.porsiDiterimaKhusus,
+      layakCount: isian.layakCount,
+      tidakLayakCount: isian.tidakLayakCount,
+      checklistBgn: isian.checklistBgn,
+      ketepatanWaktu: hasil.ketepatan.ketepatanWaktu,
+      jadwalTerima: hasil.ketepatan.jadwalTerima,
+      terlambatMenit: hasil.ketepatan.terlambatMenit,
+      catatan: hasil.catatan,
     },
+  });
+  if (count === 0) {
+    return NextResponse.json({ error: "Distribusi ini sudah dikonfirmasi sebelumnya." }, { status: 409 });
+  }
+
+  if (hasil.bermasalah) {
+    await checkTriangulasi(distribusiId);
+  }
+
+  const distribusi = await prisma.distribusi.findUnique({
+    where: { id: distribusiId },
     include: { menu: { include: { sppg: true } } },
   });
 
-  if (bermasalah) {
-    await checkTriangulasi(distribusi.id);
-  }
-
-  return NextResponse.json({ distribusi, bermasalah });
+  return NextResponse.json({
+    distribusi,
+    bermasalah: hasil.bermasalah,
+    ringkasan: { ...hasil.rekon, ketepatan: hasil.ketepatan },
+  });
 }

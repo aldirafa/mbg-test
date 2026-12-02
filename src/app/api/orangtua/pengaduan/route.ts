@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { kirimNotifikasi } from "@/lib/notifikasi";
+import { cariPengaduanDobel } from "@/lib/pengaduan-server";
 import {
   KODE_KATEGORI_PENGADUAN,
   formatNomorTiket,
@@ -56,6 +57,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
   }
   const { isi, jenis, kategori, siswaId, distribusiId } = parsed.data;
+
+  const dobel = await cariPengaduanDobel({ orangtuaId: orangtua.id }, isi);
+  if (dobel) {
+    return NextResponse.json(
+      { error: `Pengaduan yang sama sudah terkirim (${formatNomorTiket(dobel.nomor)}).` },
+      { status: 409 }
+    );
+  }
 
   const anak = siswaId ? orangtua.siswa.find((s) => s.id === siswaId) : orangtua.siswa[0];
   if (!anak) {

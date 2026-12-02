@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { kirimNotifikasi } from "@/lib/notifikasi";
+import { jenjangTerdaftar, type Jenjang } from "@/lib/jenjang";
 import { uploadPhoto } from "@/lib/storage";
 import { parseMenuItemsField } from "@/lib/menu-item-schema";
 
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
   const porsiUmum = Number(formData.get("porsiUmum"));
   const porsiKhusus = Number(formData.get("porsiKhusus"));
   const nomorMenu = Number(formData.get("nomorMenu"));
+  const jenjangRaw = String(formData.get("jenjang") || "");
   const waktuKirimRaw = String(formData.get("waktuKirim") || "");
   const foto = formData.get("foto");
   const items = parseMenuItemsField(formData.get("items"));
@@ -65,6 +67,16 @@ export async function POST(req: Request) {
   }
   if (!Number.isFinite(porsiUmum) || porsiUmum < 0 || !Number.isFinite(porsiKhusus) || porsiKhusus < 0 || porsiUmum + porsiKhusus <= 0) {
     return NextResponse.json({ error: "Porsi umum & porsi khusus wajib diisi dengan angka valid (total > 0)" }, { status: 400 });
+  }
+  // UT Des 2026: jenjang sasaran menu cuma boleh dari jenjang TERDAFTAR sekolah tujuan
+  // (diatur Dinas). Kosong = jenjang utama sekolah.
+  const terdaftar = jenjangTerdaftar(sekolah);
+  const jenjang = jenjangRaw ? (jenjangRaw as Jenjang) : sekolah.jenjang;
+  if (!terdaftar.includes(jenjang)) {
+    return NextResponse.json(
+      { error: `Jenjang ${jenjangRaw} tidak terdaftar di ${sekolah.namaSekolah} (terdaftar: ${terdaftar.join(", ")})` },
+      { status: 400 }
+    );
   }
   if (!Number.isFinite(nomorMenu) || nomorMenu <= 0) {
     return NextResponse.json({ error: "Nomor menu wajib diisi" }, { status: 400 });
@@ -98,6 +110,7 @@ export async function POST(req: Request) {
       porsiUmum,
       porsiKhusus,
       untukWaktu,
+      jenjang,
       nomorMenu,
       items: { create: items },
       distribusi: {

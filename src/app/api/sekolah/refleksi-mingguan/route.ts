@@ -24,7 +24,38 @@ export async function GET() {
     where: { sekolahId_periodeMulai: { sekolahId: sekolah.id, periodeMulai } },
   });
 
-  return NextResponse.json({ periodeMulai, refleksi });
+  // UT Des 2026 (pakar: pisahkan persepsi dari fakta): ringkasan FAKTA minggu ini dari
+  // pencatatan harian, ditampilkan di samping butir refleksi yg terkait (mis. butir
+  // keterlambatan) -- butir refleksinya sendiri tetap verbatim dari tim.
+  const akhirMinggu = new Date(periodeMulai.getTime() + 7 * 24 * 3600_000);
+  // periodeMulai = Senin 00:00 WIB disimpan sbg tanggal UTC -> geser -7 jam utk batas WIB.
+  const awal = new Date(periodeMulai.getTime() - 7 * 3600_000);
+  const akhir = new Date(akhirMinggu.getTime() - 7 * 3600_000);
+  const distribusi = await prisma.distribusi.findMany({
+    where: { sekolahId: sekolah.id, waktuKirim: { gte: awal, lt: akhir } },
+    select: {
+      status: true,
+      ketepatanWaktu: true,
+      terlambatMenit: true,
+      porsiDiterima: true,
+      tidakLayakCount: true,
+      menu: { select: { jumlahPorsi: true } },
+    },
+  });
+  const terkonfirmasi = distribusi.filter((d) => d.status !== "dikirim");
+  const fakta = {
+    totalDistribusi: distribusi.length,
+    terkonfirmasi: terkonfirmasi.length,
+    belumDikonfirmasi: distribusi.length - terkonfirmasi.length,
+    terlambat: terkonfirmasi.filter((d) => d.ketepatanWaktu && d.ketepatanWaktu !== "tepat_waktu").length,
+    terlambatMaksMenit: Math.max(0, ...terkonfirmasi.map((d) => d.terlambatMenit ?? 0)),
+    bermasalah: distribusi.filter((d) => d.status === "bermasalah").length,
+    porsiDikirim: terkonfirmasi.reduce((n, d) => n + d.menu.jumlahPorsi, 0),
+    porsiDiterima: terkonfirmasi.reduce((n, d) => n + (d.porsiDiterima ?? 0), 0),
+    porsiTidakLayak: terkonfirmasi.reduce((n, d) => n + (d.tidakLayakCount ?? 0), 0),
+  };
+
+  return NextResponse.json({ periodeMulai, refleksi, fakta });
 }
 
 const kendalaJawabanSchema = z.record(z.string(), z.enum(["sudah_diselesaikan", "belum_diselesaikan", "tidak"]));

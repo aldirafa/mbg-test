@@ -13,19 +13,27 @@ export const OPSI_JAWABAN_KENDALA: { value: JawabanKendala; label: string }[] = 
   { value: "tidak", label: "Tidak" },
 ];
 
+// UT Des 2026 (pakar): label DIMENSI ditampilkan di atas kelompok butir biar fokus
+// penilaiannya jelas. Teks butir TETAP verbatim; dimensi cuma pengelompokan tampilan
+// (judgment call, perlu dicek ke kerangka indikator penelitian -- lihat
+// docs/pertanyaan-tim-tema-b-f.md).
 export type ItemKendala = {
   id: string;
   pertanyaan: string;
+  dimensi: string;
+  // true = butir ini punya padanan data FAKTUAL dari pencatatan harian (mis. keterlambatan),
+  // jadi ringkasan fakta minggu ini ditampilkan di sampingnya.
+  adaFakta?: boolean;
   // item terakhir ("Lainnya") minta teks bebas tambahan selain pilihan 3-way di atas.
   punyaTeksLainnya?: boolean;
 };
 
 export const KENDALA_ITEMS: ItemKendala[] = [
-  { id: "sdm", pertanyaan: "Kurangnya SDM untuk menangani penerimaan, penyimpanan, atau distribusi MBG" },
-  { id: "ruang_simpan", pertanyaan: "Tidak ada ruangan penyimpanan khusus" },
-  { id: "keterlambatan_sppg", pertanyaan: "Keterlambatan makanan oleh SPPG" },
-  { id: "pembuangan_limbah", pertanyaan: "Pembuangan limbah" },
-  { id: "lainnya", pertanyaan: "Lainnya (sebutkan ………)", punyaTeksLainnya: true },
+  { id: "sdm", dimensi: "Sumber daya & sarana", pertanyaan: "Kurangnya SDM untuk menangani penerimaan, penyimpanan, atau distribusi MBG" },
+  { id: "ruang_simpan", dimensi: "Sumber daya & sarana", pertanyaan: "Tidak ada ruangan penyimpanan khusus" },
+  { id: "keterlambatan_sppg", dimensi: "Ketepatan waktu", pertanyaan: "Keterlambatan makanan oleh SPPG", adaFakta: true },
+  { id: "pembuangan_limbah", dimensi: "Kebersihan & limbah", pertanyaan: "Pembuangan limbah" },
+  { id: "lainnya", dimensi: "Lainnya", pertanyaan: "Lainnya (sebutkan ………)", punyaTeksLainnya: true },
 ];
 
 export type JawabanPersepsi = 1 | 2 | 3 | 4 | 5;
@@ -39,14 +47,14 @@ export const OPSI_JAWABAN_PERSEPSI: { value: JawabanPersepsi; label: string }[] 
   { value: 5, label: "Sangat tidak setuju" },
 ];
 
-export type ItemPersepsi = { id: string; pertanyaan: string };
+export type ItemPersepsi = { id: string; pertanyaan: string; dimensi: string };
 
 export const PERSEPSI_ITEMS: ItemPersepsi[] = [
-  { id: "kehadiran", pertanyaan: "Adanya peningkatan kehadiran siswa" },
-  { id: "nilai_akademik", pertanyaan: "Adanya peningkatan nilai akademik siswa" },
-  { id: "semangat_belajar", pertanyaan: "Adanya peningkatan semangat belajar siswa" },
-  { id: "kesadaran_gizi", pertanyaan: "Adanya kesadaran siswa terhadap makan bergizi" },
-  { id: "pendidikan_karakter", pertanyaan: "Program MBG mendukung pendidikan karakter dan kebersihan" },
+  { id: "kehadiran", dimensi: "Dampak pada pembelajaran", pertanyaan: "Adanya peningkatan kehadiran siswa" },
+  { id: "nilai_akademik", dimensi: "Dampak pada pembelajaran", pertanyaan: "Adanya peningkatan nilai akademik siswa" },
+  { id: "semangat_belajar", dimensi: "Dampak pada pembelajaran", pertanyaan: "Adanya peningkatan semangat belajar siswa" },
+  { id: "kesadaran_gizi", dimensi: "Gizi & karakter", pertanyaan: "Adanya kesadaran siswa terhadap makan bergizi" },
+  { id: "pendidikan_karakter", dimensi: "Gizi & karakter", pertanyaan: "Program MBG mendukung pendidikan karakter dan kebersihan" },
 ];
 
 export type JawabanKendalaData = Record<string, JawabanKendala>;
@@ -71,4 +79,15 @@ export function formatPeriode(periodeMulai: Date): string {
   const fmt = (d: Date) =>
     d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   return `${fmt(periodeMulai)} – ${fmt(akhir)}`;
+}
+
+// Kelompokkan butir berurutan per dimensi (urutan butir asli dipertahankan).
+export function kelompokPerDimensi<T extends { dimensi: string }>(items: T[]): [string, T[]][] {
+  const out: [string, T[]][] = [];
+  for (const it of items) {
+    const last = out[out.length - 1];
+    if (last && last[0] === it.dimensi) last[1].push(it);
+    else out.push([it.dimensi, [it]]);
+  }
+  return out;
 }

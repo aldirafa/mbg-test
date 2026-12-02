@@ -16,9 +16,21 @@ export async function GET() {
   const distribusi = await prisma.distribusi.findMany({
     where: { sekolahId: sekolah.id },
     orderBy: { waktuKirim: "desc" },
-    include: { menu: { include: { sppg: true, items: true } } },
+    include: {
+      menu: { include: { sppg: true, items: true } },
+      // UT Des 2026: riwayat koreksi (jejak audit) ikut ditampilkan di rincian.
+      koreksi: { orderBy: { createdAt: "desc" } },
+    },
     take: 20,
   });
 
-  return NextResponse.json({ distribusi });
+  return NextResponse.json({
+    distribusi,
+    // Konteks buat preview klasifikasi keterlambatan di form (dihitung ulang di server).
+    jadwal: {
+      pagi: sekolah.jadwalTerimaPagi,
+      siang: sekolah.jadwalTerimaSiang,
+      zonaWaktu: sekolah.zonaWaktu,
+    },
+  });
 }

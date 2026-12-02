@@ -5,7 +5,6 @@ import {
   Body1,
   Button,
   Caption1,
-  Field,
   Input,
   MessageBar,
   MessageBarBody,
@@ -16,7 +15,6 @@ import {
   Text,
 } from "@fluentui/react-components";
 import { AccessibilityRegular, CheckmarkCircleRegular, InfoRegular, SaveRegular } from "@fluentui/react-icons";
-import { Select, type SelectOption } from "@/components/ui/select";
 import { SectionCard } from "@/components/ui/section-card";
 import { useAppToast } from "@/components/ui/toast";
 import { Expandable } from "@/components/ui/expandable";
@@ -28,14 +26,6 @@ import {
 } from "@/lib/kebutuhan-khusus";
 import { IMPLIKASI_DISABILITAS } from "@/lib/kebutuhan-khusus-implikasi";
 import { PANDUAN_ALERGI, CATATAN_PANDUAN_KHUSUS } from "@/lib/kebutuhan-khusus-panduan";
-
-type Jenjang = "SD" | "SMP" | "SMA";
-
-const JENJANG_OPSI: SelectOption<Jenjang>[] = [
-  { value: "SD", label: "SD" },
-  { value: "SMP", label: "SMP" },
-  { value: "SMA", label: "SMA" },
-];
 
 type EntriDraft = { jumlah: string; catatan: string };
 type DraftMap = Record<string, EntriDraft>;
@@ -111,11 +101,11 @@ function BarisEntri({
 }
 
 // Form data disabilitas & alergi/pantangan siswa, diisi sekolah -- dipakai SPPG buat
-// nyiapin porsi khusus (lihat panel ringkasan di dashboard SPPG). Digabung dgn jenjang
-// krn keduanya sama-sama "profil sekolah" & jenjang nentuin ambang evaluasi gizi BGN.
+// nyiapin porsi khusus (lihat panel ringkasan di dashboard SPPG). UT Des 2026: jenjang
+// gak lagi dipilih di sini -- jadi data registrasi yg diatur Dinas (lihat
+// RegistrasiSekolahCard).
 export function SekolahKebutuhanKhususForm() {
   const [loading, setLoading] = useState(true);
-  const [jenjang, setJenjang] = useState<Jenjang>("SMA");
   const [disabilitas, setDisabilitas] = useState<DraftMap>(() => kosongkanDraft(KATEGORI_DISABILITAS, {}));
   const [alergi, setAlergi] = useState<DraftMap>(() => kosongkanDraft(KATEGORI_ALERGI, {}));
   const [saving, setSaving] = useState(false);
@@ -129,7 +119,6 @@ export function SekolahKebutuhanKhususForm() {
     fetch("/api/sekolah/kebutuhan-khusus")
       .then((r) => r.json())
       .then((d) => {
-        setJenjang(d.jenjang ?? "SMA");
         setDisabilitas(kosongkanDraft(KATEGORI_DISABILITAS, d.disabilitasData ?? {}));
         setAlergi(kosongkanDraft(KATEGORI_ALERGI, d.alergiData ?? {}));
         setDiubahOleh(d.diubahOleh ?? null);
@@ -146,7 +135,6 @@ export function SekolahKebutuhanKhususForm() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        jenjang,
         disabilitasData: draftKeData(disabilitas),
         alergiData: draftKeData(alergi),
       }),
@@ -165,7 +153,7 @@ export function SekolahKebutuhanKhususForm() {
 
   if (loading) {
     return (
-      <SectionCard title="Jenjang & Kebutuhan Khusus Siswa" icon={<AccessibilityRegular />}>
+      <SectionCard title="Kebutuhan Khusus Siswa" icon={<AccessibilityRegular />}>
         <Skeleton aria-label="Memuat data kebutuhan khusus" className="flex flex-col gap-2">
           <SkeletonItem size={32} />
           <SkeletonItem size={48} />
@@ -177,13 +165,10 @@ export function SekolahKebutuhanKhususForm() {
 
   return (
     <SectionCard
-      title="Jenjang & Kebutuhan Khusus Siswa"
+      title="Kebutuhan Khusus Siswa"
       icon={<AccessibilityRegular />}
       description="Dipakai SPPG buat nyiapin porsi khusus & menghitung standar gizi yang sesuai."
     >
-      <Field label="Jenjang pendidikan" className="max-w-56">
-        <Select value={jenjang} onChange={setJenjang} options={JENJANG_OPSI} aria-label="Jenjang pendidikan" />
-      </Field>
 
       <Caption1 className="text-fg3">
         Angka di bawah adalah input manual sekolah. Data dari orang tua dihitung otomatis
