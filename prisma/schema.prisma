@@ -97,6 +97,7 @@ model User {
   sppg      Sppg?
   sekolah   Sekolah?
   orangtua  Orangtua?
+  notifikasi Notifikasi[]
 
   @@map("users")
 }
@@ -141,6 +142,10 @@ model Sekolah {
   // src/lib/kebutuhan-khusus.ts buat daftar kategori & shape lengkapnya.
   disabilitasData Json? @map("disabilitas_data")
   alergiData      Json? @map("alergi_data")
+  // Nama petugas (User.nama) yg terakhir menyimpan input manual disabilitasData/alergiData
+  // di atas (UT Des 2026: "jika ada input oleh admin, catat sumber dan petugas"). Rekap
+  // dari data orang tua (KebutuhanKhususSiswa) dihitung terpisah, gak ditulis ke sini.
+  kebutuhanKhususDiubahOleh String? @map("kebutuhan_khusus_diubah_oleh")
   // Teks bebas (bukan dropdown resmi) -- dipakai buat filter dashboard statistik Dinas.
   // Diisi manual sama Dinas/Admin lewat SekolahLokasiManager.
   provinsi       String? @map("provinsi")
@@ -168,6 +173,7 @@ model Orangtua {
   siswa Siswa[]
   ratings       Rating[]
   pengaduanList Pengaduan[]
+  klarifikasiFeedback KlarifikasiFeedbackAnak[]
 
   @@map("orangtua")
 }
@@ -185,6 +191,9 @@ model Siswa {
   konfirmasiOrangtua  KonfirmasiOrangtua[]
   feedbackAnak        FeedbackAnak[]
   persetujuanOrangtua PersetujuanOrangtua?
+  riwayatPersetujuan  RiwayatPersetujuan[]
+  kebutuhanKhusus     KebutuhanKhususSiswa?
+  pengaduanList       Pengaduan[]
 
   @@map("siswa")
 }
@@ -338,6 +347,19 @@ enum StatusPengaduan {
   selesai
 }
 
+// UT Des 2026 (orang tua): bedakan masukan, keluhan mutu, & insiden keamanan pangan biar
+// eskalasinya tepat. Lihat src/lib/pengaduan.ts buat label & aturan penanggung jawab.
+enum JenisPengaduan {
+  masukan
+  keluhan
+  insiden
+}
+
+enum PenanggungJawabPengaduan {
+  sppg
+  dinas
+}
+
 // Fase 2, Bagian 6.7 Concept Note & Bagian 3.3 Dok Teknis -- kanal suara anak via QR,
 // tanpa login. NIS/NISN dipakai CUMA buat resolve ke siswa & cegah submit dobel per
 // distribusi (bukan buat pencarian bebas) -- lihat unique constraint di bawah. Nama &
@@ -379,6 +401,7 @@ model FeedbackAnak {
 
   distribusi Distribusi @relation(fields: [distribusiId], references: [id])
   siswa      Siswa      @relation(fields: [siswaId], references: [id])
+  klarifikasi KlarifikasiFeedbackAnak[]
 
   // Satu anak cuma bisa ngisi sekali per distribusi (hari) -- inti dari "cegah submit dobel".
   @@unique([distribusiId, siswaId])
@@ -402,14 +425,60 @@ model PersetujuanOrangtua {
   noHpOrangTua        String   @map("no_hp_orang_tua")
   bersedia            Boolean
   alasanTidakBersedia String?  @map("alasan_tidak_bersedia")
-  adaAlergi           Boolean  @map("ada_alergi")
+  // LEGACY (sebelum UT Des 2026): alergi versi teks bebas. Form baru nyimpen alergi &
+  // disabilitas terstruktur di KebutuhanKhususSiswa -- kolom ini dibiarkan nullable biar
+  // record lama tetap kebaca.
+  adaAlergi            Boolean? @map("ada_alergi")
   jenisAlergi         String?  @map("jenis_alergi")
+  namaTandaTangan     String   @map("nama_tanda_tangan")
+  // Checkbox "sudah membaca penjelasan penggunaan data anak" (UT Des 2026, pakar).
+  sudahMembacaInfoData Boolean  @default(false) @map("sudah_membaca_info_data")
+  createdAt           DateTime @default(now()) @map("created_at")
+  // Persetujuan bisa diubah kapan aja (bersedia <-> tidak bersedia); record ini selalu
+  // keputusan TERBARU, jejak lengkapnya di RiwayatPersetujuan.
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at")
+
+  siswa Siswa @relation(fields: [siswaId], references: [id])
+
+  @@map("persetujuan_orangtua")
+}
+
+// Jejak append-only tiap kali orang tua mengirim/mengubah persetujuan (UT Des 2026:
+// "simpan riwayat perubahan agar status terbaru dan jejak persetujuan dapat ditelusuri").
+// Gak pernah di-update/dihapus dari kode aplikasi.
+model RiwayatPersetujuan {
+  id                  String   @id @default(cuid())
+  siswaId             String   @map("siswa_id")
+  bersedia            Boolean
+  alasanTidakBersedia String?  @map("alasan_tidak_bersedia")
+  noHpOrangTua        String   @map("no_hp_orang_tua")
   namaTandaTangan     String   @map("nama_tanda_tangan")
   createdAt           DateTime @default(now()) @map("created_at")
 
   siswa Siswa @relation(fields: [siswaId], references: [id])
 
-  @@map("persetujuan_orangtua")
+  @@index([siswaId, createdAt])
+  @@map("riwayat_persetujuan")
+}
+
+// Profil kebutuhan khusus PER ANAK, diisi orang tua (UT Des 2026: alergi "lebih tepat
+// diisi orang tua", disabilitas juga -- keputusan user). Kode kategori sama dgn
+// src/lib/kebutuhan-khusus.ts. Rekap per sekolah/SPPG dihitung otomatis dari tabel ini
+// (rekapDariSiswa), berdampingan dgn input manual sekolah di Sekolah.alergiData dst.
+// Diisi sekali (bareng formulir persetujuan), cuma diubah kalau memang ada perubahan.
+model KebutuhanKhususSiswa {
+  id               String   @id @default(cuid())
+  siswaId          String   @unique @map("siswa_id")
+  alergi           String[] @default([])
+  disabilitas      String[] @default([])
+  // Teks bebas "lainnya" (alergi/pantangan/kondisi yg gak ada di daftar).
+  lainnya          String?
+  diubahOlehUserId String?  @map("diubah_oleh_user_id")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at")
+
+  siswa Siswa @relation(fields: [siswaId], references: [id])
+
+  @@map("kebutuhan_khusus_siswa")
 }
 
 // Refleksi mingguan sekolah (feedback 20 Sep) -- 2 survei: kendala pelaksanaan MBG
@@ -469,11 +538,60 @@ model Pengaduan {
   fotoUrl      String?         @map("foto_url")
   status       StatusPengaduan @default(diterima)
   createdAt    DateTime        @default(now()) @map("created_at")
+  // --- UT Des 2026 (orang tua): tiket, kategori, penanggung jawab, tanggapan ---------
+  // Nomor tiket berurutan, ditampilkan sbg "PGD-000123" (formatNomorTiket di
+  // src/lib/pengaduan.ts). Record lama otomatis kebagian nomor saat kolom ditambahkan.
+  nomor           Int                       @unique @default(autoincrement())
+  // Nullable: pengaduan lama (sebelum revisi ini) gak punya jenis/kategori.
+  jenis           JenisPengaduan?
+  kategori        String?
+  // Anak yg terkait (opsional, cuma utk pengaduan orang tua).
+  siswaId         String?                   @map("siswa_id")
+  // Diisi otomatis saat dibuat: insiden -> dinas, lainnya -> sppg (Dinas tetap bisa lihat
+  // semua). Judgment call, lihat docs/pertanyaan-tim-tema-a.md.
+  penanggungJawab PenanggungJawabPengaduan? @map("penanggung_jawab")
+  // Ringkasan tindak lanjut yg bisa dibaca pelapor -- diisi Dinas/Admin.
+  tanggapan       String?
+  updatedAt       DateTime                  @default(now()) @updatedAt @map("updated_at")
 
   sekolah    Sekolah?    @relation(fields: [sekolahId], references: [id])
   orangtua   Orangtua?   @relation(fields: [orangtuaId], references: [id])
   sppg       Sppg?       @relation(fields: [sppgId], references: [id])
   distribusi Distribusi? @relation(fields: [distribusiId], references: [id])
+  siswa      Siswa?      @relation(fields: [siswaId], references: [id])
 
   @@map("pengaduan")
+}
+
+// Klarifikasi orang tua atas jawaban Suara Anak anaknya (UT Des 2026: "orang tua dapat
+// melakukan klarifikasi tanpa mengubah jawaban asli anak; simpan jawaban anak dan
+// klarifikasi sebagai catatan terpisah"). Jawaban di FeedbackAnak gak pernah diubah.
+model KlarifikasiFeedbackAnak {
+  id             String   @id @default(cuid())
+  feedbackAnakId String   @map("feedback_anak_id")
+  orangtuaId     String   @map("orangtua_id")
+  isi            String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  feedbackAnak FeedbackAnak @relation(fields: [feedbackAnakId], references: [id])
+  orangtua     Orangtua     @relation(fields: [orangtuaId], references: [id])
+
+  @@map("klarifikasi_feedback_anak")
+}
+
+// Notifikasi in-app per user (lonceng di DashboardShell). Kanal email/WA opsional, aktif
+// cuma kalau env var-nya diisi & valid -- lihat src/lib/notifikasi.ts.
+model Notifikasi {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  judul     String
+  isi       String
+  tautan    String?
+  dibacaAt  DateTime? @map("dibaca_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notifikasi")
 }

@@ -74,6 +74,7 @@ import {
   KATEGORI_DISABILITAS,
   KATEGORI_ALERGI,
   type DataKebutuhanKhusus,
+  type RekapOrangtua,
 } from "@/lib/kebutuhan-khusus";
 import { PANDUAN_DISABILITAS, PANDUAN_ALERGI, CATATAN_PANDUAN_KHUSUS } from "@/lib/kebutuhan-khusus-panduan";
 
@@ -136,6 +137,8 @@ type SekolahRingkas = {
   jumlahSiswa: number | null;
   disabilitasData: DataKebutuhanKhusus | null;
   alergiData: DataKebutuhanKhusus | null;
+  kebutuhanKhususDiubahOleh: string | null;
+  rekapOrangtua: RekapOrangtua;
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -570,15 +573,46 @@ function agregatKebutuhanKhusus(sekolahList: SekolahRingkas[], field: "disabilit
   return total;
 }
 
-function BarisKebutuhan({ label, jumlah, children }: { label: string; jumlah: number; children?: ReactNode }) {
+// UT Des 2026: rekap otomatis dari profil per-anak yg diisi orang tua, ditampilkan
+// BERDAMPINGAN dgn input manual sekolah (bukan dijumlah, biar 1 anak gak kehitung 2x).
+function agregatDariOrangtua(sekolahList: SekolahRingkas[], field: "disabilitas" | "alergi") {
+  const total: Record<string, number> = {};
+  for (const s of sekolahList) {
+    for (const [kode, n] of Object.entries(s.rekapOrangtua?.[field] ?? {})) {
+      total[kode] = (total[kode] ?? 0) + n;
+    }
+  }
+  return total;
+}
+
+function BarisKebutuhan({
+  label,
+  jumlah,
+  dariOrangtua,
+  children,
+}: {
+  label: string;
+  jumlah: number;
+  dariOrangtua: number;
+  children?: ReactNode;
+}) {
   return (
     <Expandable
       summary={
-        <span className="flex w-full items-center justify-between gap-2">
+        <span className="flex w-full flex-wrap items-center justify-between gap-2">
           <span>{label}</span>
-          <Badge appearance="tint" color="brand" shape="rounded">
-            {jumlah} siswa
-          </Badge>
+          <span className="flex gap-1">
+            {dariOrangtua > 0 && (
+              <Badge appearance="tint" color="success" shape="rounded">
+                {dariOrangtua} dari orang tua
+              </Badge>
+            )}
+            {jumlah > 0 && (
+              <Badge appearance="tint" color="brand" shape="rounded">
+                {jumlah} input sekolah
+              </Badge>
+            )}
+          </span>
         </span>
       }
     >
@@ -590,8 +624,12 @@ function BarisKebutuhan({ label, jumlah, children }: { label: string; jumlah: nu
 function PanelKebutuhanKhusus({ sekolahList }: { sekolahList: SekolahRingkas[] }) {
   const disabilitas = agregatKebutuhanKhusus(sekolahList, "disabilitasData");
   const alergi = agregatKebutuhanKhusus(sekolahList, "alergiData");
-  const adaDisabilitas = Object.values(disabilitas).some((v) => v > 0);
-  const adaAlergi = Object.values(alergi).some((v) => v > 0);
+  const disabilitasOrtu = agregatDariOrangtua(sekolahList, "disabilitas");
+  const alergiOrtu = agregatDariOrangtua(sekolahList, "alergi");
+  const adaDisabilitas = [...Object.values(disabilitas), ...Object.values(disabilitasOrtu)].some((v) => v > 0);
+  const adaAlergi = [...Object.values(alergi), ...Object.values(alergiOrtu)].some((v) => v > 0);
+  const lainnyaOrtu = sekolahList.reduce((n, s) => n + (s.rekapOrangtua?.lainnya ?? 0), 0);
+  const anakTerdata = sekolahList.reduce((n, s) => n + (s.rekapOrangtua?.totalAnakTerdata ?? 0), 0);
 
   if (sekolahList.length === 0) return null;
 
@@ -601,13 +639,22 @@ function PanelKebutuhanKhusus({ sekolahList }: { sekolahList: SekolahRingkas[] }
       description="Gabungan data dari semua sekolah yang dilayani."
       icon={<AccessibilityRegular />}
     >
+      <Caption1 className="text-fg3">
+        &ldquo;Dari orang tua&rdquo; dihitung otomatis dari profil {anakTerdata} anak yang diisi orang tuanya.
+        &ldquo;Input sekolah&rdquo; adalah jumlah yang diisi manual oleh admin sekolah.
+      </Caption1>
       <div className="flex flex-col gap-1">
         <Caption1 className="font-semibold text-fg2">Disabilitas</Caption1>
         {!adaDisabilitas && <Caption1 className="text-fg3">Belum ada data.</Caption1>}
-        {KATEGORI_DISABILITAS.filter((k) => (disabilitas[k.kode] ?? 0) > 0).map((k) => {
+        {KATEGORI_DISABILITAS.filter((k) => (disabilitas[k.kode] ?? 0) + (disabilitasOrtu[k.kode] ?? 0) > 0).map((k) => {
           const panduan = PANDUAN_DISABILITAS.find((p) => p.kode === k.kode);
           return (
-            <BarisKebutuhan key={k.kode} label={`${k.kode} · ${k.label}`} jumlah={disabilitas[k.kode]}>
+            <BarisKebutuhan
+              key={k.kode}
+              label={`${k.kode} · ${k.label}`}
+              jumlah={disabilitas[k.kode] ?? 0}
+              dariOrangtua={disabilitasOrtu[k.kode] ?? 0}
+            >
               {panduan && (
                 <Caption1 className="text-fg2">
                   <span className="font-semibold">Perhatian komposisi makanan: </span>
@@ -622,10 +669,15 @@ function PanelKebutuhanKhusus({ sekolahList }: { sekolahList: SekolahRingkas[] }
       <div className="flex flex-col gap-1">
         <Caption1 className="font-semibold text-fg2">Alergi / pantangan</Caption1>
         {!adaAlergi && <Caption1 className="text-fg3">Belum ada data.</Caption1>}
-        {KATEGORI_ALERGI.filter((k) => (alergi[k.kode] ?? 0) > 0).map((k) => {
+        {KATEGORI_ALERGI.filter((k) => (alergi[k.kode] ?? 0) + (alergiOrtu[k.kode] ?? 0) > 0).map((k) => {
           const panduan = PANDUAN_ALERGI.find((p) => p.kode === k.kode);
           return (
-            <BarisKebutuhan key={k.kode} label={k.label} jumlah={alergi[k.kode]}>
+            <BarisKebutuhan
+              key={k.kode}
+              label={k.label}
+              jumlah={alergi[k.kode] ?? 0}
+              dariOrangtua={alergiOrtu[k.kode] ?? 0}
+            >
               {panduan && (
                 <div className="flex flex-col gap-1">
                   <Caption1 className="text-fg2">
@@ -641,6 +693,11 @@ function PanelKebutuhanKhusus({ sekolahList }: { sekolahList: SekolahRingkas[] }
             </BarisKebutuhan>
           );
         })}
+        {lainnyaOrtu > 0 && (
+          <Caption1 className="text-fg2">
+            + {lainnyaOrtu} anak dengan kondisi &ldquo;lainnya&rdquo; (isian bebas orang tua).
+          </Caption1>
+        )}
         {(adaDisabilitas || adaAlergi) && <Caption1 className="mt-1 italic text-fg3">{CATATAN_PANDUAN_KHUSUS}</Caption1>}
       </div>
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { kirimNotifikasi } from "@/lib/notifikasi";
 import { uploadPhoto } from "@/lib/storage";
 import { parseMenuItemsField } from "@/lib/menu-item-schema";
 
@@ -109,6 +110,20 @@ export async function POST(req: Request) {
     },
     include: { distribusi: { include: { sekolah: true } }, items: true },
   });
+
+  // UT Des 2026: kabari orang tua di sekolah tujuan kalau menu baru udah dikirim.
+  const ortu = await prisma.user.findMany({
+    where: { orangtua: { siswa: { some: { sekolahId: sekolah.id } } } },
+    select: { id: true },
+  });
+  await kirimNotifikasi(
+    ortu.map((u) => u.id),
+    {
+      judul: `Menu ${untukWaktu === "pagi" ? "pagi" : "siang"} ${waktuKirim.toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" })} sudah dikirim`,
+      isi: `${items.map((it) => it.namaMenu).join(", ")} · ${sekolah.namaSekolah}`,
+      tautan: "/orangtua",
+    }
+  );
 
   return NextResponse.json({ menu }, { status: 201 });
 }

@@ -22,6 +22,7 @@ import {
 import { SignOutRegular } from "@fluentui/react-icons";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NotifikasiBell } from "@/components/notifikasi-bell";
 
 const ROLE_LABEL: Record<string, string> = {
   sppg: "SPPG",
@@ -76,6 +77,7 @@ export function DashboardShell({
           </div>
           <div className="flex items-center gap-1">
             <ThemeToggle />
+            {name && <NotifikasiBell />}
             {name && (
               <Menu positioning="below-end">
                 <MenuTrigger disableButtonEnhancement>
