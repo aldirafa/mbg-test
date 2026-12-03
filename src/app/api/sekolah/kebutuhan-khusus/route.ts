@@ -2,10 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { KATEGORI_DISABILITAS, KATEGORI_ALERGI } from "@/lib/kebutuhan-khusus";
-
-const KODE_DISABILITAS = KATEGORI_DISABILITAS.map((k) => k.kode);
-const KODE_ALERGI = KATEGORI_ALERGI.map((k) => k.kode);
+import { KODE_DISABILITAS, KODE_ALERGI, rekapDariSiswa } from "@/lib/kebutuhan-khusus";
 
 const entriSchema = z.object({
   jumlah: z.number().int().min(0),
@@ -30,14 +27,18 @@ function saring(data: Record<string, { jumlah: number; catatan?: string }>, kode
 
 // Data disabilitas (kategori A-E) & alergi/pantangan siswa, diisi sekolah -- dipakai SPPG
 // buat nyiapin porsi khusus & jadi bahan panel ringkasan kebutuhan khusus (lihat
-// src/lib/kebutuhan-khusus.ts).
+// src/lib/kebutuhan-khusus.ts). UT Des 2026: GET juga ngembaliin rekap otomatis dari data
+// orang tua (rekapOrangtua) & nama petugas terakhir yg nyimpen input manual.
 export async function GET() {
   const session = await auth();
   if (!session?.user || session.user.role !== "sekolah") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const sekolah = await prisma.sekolah.findUnique({ where: { userId: session.user.id } });
+  const sekolah = await prisma.sekolah.findUnique({
+    where: { userId: session.user.id },
+    include: { siswa: { select: { kebutuhanKhusus: { select: { alergi: true, disabilitas: true, lainnya: true } } } } },
+  });
   if (!sekolah) {
     return NextResponse.json({ error: "Data sekolah tidak ditemukan untuk akun ini" }, { status: 404 });
   }
@@ -46,6 +47,8 @@ export async function GET() {
     jenjang: sekolah.jenjang,
     disabilitasData: sekolah.disabilitasData ?? {},
     alergiData: sekolah.alergiData ?? {},
+    diubahOleh: sekolah.kebutuhanKhususDiubahOleh,
+    rekapOrangtua: rekapDariSiswa(sekolah.siswa.flatMap((x) => (x.kebutuhanKhusus ? [x.kebutuhanKhusus] : []))),
   });
 }
 
@@ -71,6 +74,7 @@ export async function PATCH(req: Request) {
       jenjang: parsed.data.jenjang,
       disabilitasData: saring(parsed.data.disabilitasData, KODE_DISABILITAS),
       alergiData: saring(parsed.data.alergiData, KODE_ALERGI),
+      kebutuhanKhususDiubahOleh: session.user.name ?? session.user.email ?? null,
     },
   });
 
@@ -78,5 +82,6 @@ export async function PATCH(req: Request) {
     jenjang: updated.jenjang,
     disabilitasData: updated.disabilitasData,
     alergiData: updated.alergiData,
+    diubahOleh: updated.kebutuhanKhususDiubahOleh,
   });
 }

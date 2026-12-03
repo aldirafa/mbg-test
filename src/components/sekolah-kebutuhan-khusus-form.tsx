@@ -20,7 +20,12 @@ import { Select, type SelectOption } from "@/components/ui/select";
 import { SectionCard } from "@/components/ui/section-card";
 import { useAppToast } from "@/components/ui/toast";
 import { Expandable } from "@/components/ui/expandable";
-import { KATEGORI_DISABILITAS, KATEGORI_ALERGI, type DataKebutuhanKhusus } from "@/lib/kebutuhan-khusus";
+import {
+  KATEGORI_DISABILITAS,
+  KATEGORI_ALERGI,
+  type DataKebutuhanKhusus,
+  type RekapOrangtua,
+} from "@/lib/kebutuhan-khusus";
 import { IMPLIKASI_DISABILITAS } from "@/lib/kebutuhan-khusus-implikasi";
 import { PANDUAN_ALERGI, CATATAN_PANDUAN_KHUSUS } from "@/lib/kebutuhan-khusus-panduan";
 
@@ -58,11 +63,13 @@ function BarisEntri({
   label,
   deskripsi,
   entri,
+  dariOrangtua,
   onChange,
 }: {
   label: string;
   deskripsi?: string;
   entri: EntriDraft;
+  dariOrangtua: number;
   onChange: (next: EntriDraft) => void;
 }) {
   return (
@@ -72,7 +79,10 @@ function BarisEntri({
           <Text weight="semibold" className="block!">
             {label}
           </Text>
-          {deskripsi && <Caption1 className="text-fg3">{deskripsi}</Caption1>}
+          {deskripsi && <Caption1 className="block! text-fg3">{deskripsi}</Caption1>}
+          {dariOrangtua > 0 && (
+            <Caption1 className="block! text-success">{dariOrangtua} siswa dilaporkan orang tua (otomatis)</Caption1>
+          )}
         </div>
         <SpinButton
           aria-label={`Jumlah siswa ${label}`}
@@ -111,6 +121,8 @@ export function SekolahKebutuhanKhususForm() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [diubahOleh, setDiubahOleh] = useState<string | null>(null);
+  const [rekap, setRekap] = useState<RekapOrangtua | null>(null);
   const toast = useAppToast();
 
   useEffect(() => {
@@ -120,6 +132,8 @@ export function SekolahKebutuhanKhususForm() {
         setJenjang(d.jenjang ?? "SMA");
         setDisabilitas(kosongkanDraft(KATEGORI_DISABILITAS, d.disabilitasData ?? {}));
         setAlergi(kosongkanDraft(KATEGORI_ALERGI, d.alergiData ?? {}));
+        setDiubahOleh(d.diubahOleh ?? null);
+        setRekap(d.rekapOrangtua ?? null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -144,6 +158,7 @@ export function SekolahKebutuhanKhususForm() {
       return;
     }
     setSaved(true);
+    setDiubahOleh(data.diubahOleh ?? null);
     toast("Data kebutuhan khusus tersimpan");
     setSaving(false);
   }
@@ -170,6 +185,14 @@ export function SekolahKebutuhanKhususForm() {
         <Select value={jenjang} onChange={setJenjang} options={JENJANG_OPSI} aria-label="Jenjang pendidikan" />
       </Field>
 
+      <Caption1 className="text-fg3">
+        Angka di bawah adalah input manual sekolah. Data dari orang tua dihitung otomatis
+        {rekap ? ` (${rekap.totalAnakTerdata} anak sudah diisi orang tuanya` : ""}
+        {rekap && rekap.lainnya > 0 ? `, ${rekap.lainnya} dengan kondisi lainnya` : ""}
+        {rekap ? ")" : ""} dan ditampilkan terpisah, tidak perlu diketik ulang.
+        {diubahOleh ? ` Input manual terakhir disimpan oleh ${diubahOleh}.` : ""}
+      </Caption1>
+
       <Expandable summary="Data disabilitas (kategori A-E)" defaultOpen>
         <div className="flex flex-col gap-2">
           {KATEGORI_DISABILITAS.map((k) => (
@@ -178,6 +201,7 @@ export function SekolahKebutuhanKhususForm() {
               label={`${k.kode} · ${k.label}`}
               deskripsi={k.deskripsi}
               entri={disabilitas[k.kode]}
+              dariOrangtua={rekap?.disabilitas[k.kode] ?? 0}
               onChange={(next) => setDisabilitas((d) => ({ ...d, [k.kode]: next }))}
             />
           ))}
@@ -191,6 +215,7 @@ export function SekolahKebutuhanKhususForm() {
               key={k.kode}
               label={k.label}
               entri={alergi[k.kode]}
+              dariOrangtua={rekap?.alergi[k.kode] ?? 0}
               onChange={(next) => setAlergi((a) => ({ ...a, [k.kode]: next }))}
             />
           ))}
@@ -198,8 +223,12 @@ export function SekolahKebutuhanKhususForm() {
       </Expandable>
 
       {(() => {
-        const disabilitasAda = KATEGORI_DISABILITAS.filter((k) => Number(disabilitas[k.kode]?.jumlah) > 0);
-        const alergiAda = KATEGORI_ALERGI.filter((k) => Number(alergi[k.kode]?.jumlah) > 0);
+        const disabilitasAda = KATEGORI_DISABILITAS.filter(
+          (k) => Number(disabilitas[k.kode]?.jumlah) > 0 || (rekap?.disabilitas[k.kode] ?? 0) > 0
+        );
+        const alergiAda = KATEGORI_ALERGI.filter(
+          (k) => Number(alergi[k.kode]?.jumlah) > 0 || (rekap?.alergi[k.kode] ?? 0) > 0
+        );
         if (disabilitasAda.length === 0 && alergiAda.length === 0) return null;
         return (
           <div className="flex flex-col gap-3 rounded-fluent-l bg-info-bg p-3">

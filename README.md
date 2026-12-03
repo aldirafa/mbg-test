@@ -607,3 +607,62 @@ prisma db push` lagi lokal sebelum testing.** Model baru: `PersetujuanOrangtua`,
 `KetepatanWaktu`. Field baru: `Sppg`/`Sekolah.provinsi`/`kabupatenKota`,
 `Distribusi.ketepatanWaktu`, dan ~9 field baru di `FeedbackAnak`. Semua nullable/ada
 default di level DB biar data lama gak rusak.
+
+### Hasil Usability Testing Des 2026 -- Tema A: Portal Orang Tua
+
+Kompilasi hasil UT dari tim Prof Elly & Teh Lingga (pakar, orang tua, anak) dikerjakan
+**per tema, 1 PR per tema**. Tema A = semua butir Portal Orang Tua (Tinggi/Sedang/Rendah).
+Butir yang butuh keputusan kebijakan diisi default dulu (*judgment call*) -- daftar
+pertanyaannya buat tim ada di **`docs/pertanyaan-tim-tema-a.md`** (ditulis seolah butirnya
+masih ditahan, lengkap dengan default yang dipakai & lokasi kodenya).
+
+**Temuan saat audit:** portal orang tua sebelumnya cuma nampilin field menu LEGACY
+(`deskripsi` + gizi flat) -- menu item-per-item (`MenuItem`, revisi 14 Sep) gak tampil sama
+sekali ke orang tua. Sekarang pakai `MenuItem` (fallback ke `deskripsi` utk menu lama).
+
+**Yang berubah:**
+- **Dashboard jadi 4 tab** (`orangtua-dashboard.tsx` + `src/components/orangtua/`):
+  *Beranda* (ringkasan per anak: menu hari ini, konfirmasi, Suara Anak, rating, tombol
+  "Laporkan masalah"), *Menu* (kalender menu realisasi per bulan), *Pengaduan*, *Profil Anak*
+  (data dasar/statis terpisah dari aktivitas harian -- masukan pakar).
+- **Menu harian**: tanggal + waktu makan + jam kirim/terima, label "Menu terakhir" kalau
+  belum ada menu hari ini (dibanding dlm WIB dari `waktuKirim`), komponen menu, foto, ringkasan
+  gizi per siklus (`RingkasanGiziSiklus`) dgn label "belum diverifikasi ahli gizi".
+- **Persetujuan**: penjelasan penggunaan data anak (wajib dicentang "sudah membaca", teks di
+  `src/lib/info-data-anak.ts`), arti tiap pilihan bersedia/tidak, **bisa diubah kapan aja** dari
+  Profil Anak, tiap submit dicatat di `RiwayatPersetujuan` (append-only). No. HP di formulir
+  disinkron ke `Orangtua.noWa` (dipakai notifikasi WA). Anak yg "tidak bersedia": konfirmasi
+  penerimaan disembunyikan & ditolak API (409), menu tetap tampil sbg informasi.
+- **Alergi & disabilitas per anak diisi orang tua** (`KebutuhanKhususSiswa`, checklist
+  dikelompokkan alergi/intoleransi/pantangan + disabilitas A-E + "lainnya"). Diisi sekali di
+  formulir awal, diubah di Profil Anak (gak diminta ulang). **Rekap otomatis**
+  (`rekapDariSiswa()` di `src/lib/kebutuhan-khusus.ts`) tampil di panel SPPG & form Sekolah
+  sbg "dari orang tua", **berdampingan** (bukan dijumlah) dgn input manual sekolah -- input
+  manual sekarang mencatat nama petugas (`Sekolah.kebutuhanKhususDiubahOleh`). Persetujuan lama
+  yg alerginya masih teks bebas tetap kebaca & diminta melengkapi checklist di Profil Anak.
+- **Pengaduan** (`src/lib/pengaduan.ts`): jenis (masukan/keluhan/**insiden**), kategori, anak
+  terkait, **nomor tiket** `PGD-000123` (`Pengaduan.nomor`, record lama otomatis kebagian
+  nomor), **penanggung jawab** otomatis (insiden -> Dinas, lainnya -> SPPG), & **tanggapan**
+  tindak lanjut yg diisi Dinas di panel Kelola Pengaduan (insiden terbuka disorot merah &
+  diurut paling atas). SPPG tujuan sekarang diturunkan server-side dari sekolah anak.
+- **Suara Anak di portal orang tua**: jawaban anak sendiri (14 hari) + ringkasan agregat
+  sekolah (min. 5 jawaban biar gak ketebak), plus **klarifikasi** orang tua yg disimpan
+  terpisah (`KlarifikasiFeedbackAnak`) -- jawaban asli anak gak pernah diubah. Form Suara Anak
+  nambahin info "jawabanmu bisa dilihat orang tuamu" (teks intro verbatim tim gak diubah).
+- **Notifikasi** (`src/lib/notifikasi.ts`, lonceng di `DashboardShell` utk semua peran):
+  menu baru dikirim -> ortu di sekolah itu; pengaduan baru -> SPPG/Dinas; status/tanggapan
+  pengaduan berubah -> pelapor. In-app selalu aktif. **Email (Resend) & WhatsApp (Meta Cloud
+  API) aktif otomatis kalau env var-nya diisi & valid** -- lihat `.env.example` (file ini dulu
+  ke-ignore `.gitignore`, sekarang di-commit). Diisi tapi salah format = kanal mati + warning
+  di log. Kanal eksternal dikirim lewat `after()` jadi gak memperlambat response.
+
+**Belum dibangun (sengaja, lihat pertanyaan tim):** menu rencana/siklus bulanan & verifikasi
+ahli gizi (Tema D, bareng bank menu), daftar anak tidak ikut program utk sekolah/SPPG
+(Tema B), info harga (prioritas Rendah, eksploratif), hotline/CS.
+
+**Kolom & tabel Prisma baru -- WAJIB `npx prisma generate && npx prisma db push` lokal.**
+Model baru: `RiwayatPersetujuan`, `KebutuhanKhususSiswa`, `KlarifikasiFeedbackAnak`,
+`Notifikasi`. Enum baru: `JenisPengaduan`, `PenanggungJawabPengaduan`. Field baru di
+`PersetujuanOrangtua`, `Pengaduan`, `Sekolah`. Semua aditif (cuma
+`persetujuan_orangtua.ada_alergi` yg jadi nullable) -- SQL lengkapnya di
+`docs/migrasi/2026-12-tema-a-portal-orangtua.sql`.

@@ -29,9 +29,20 @@ export async function POST(req: Request) {
   const { distribusiId, siswaId, statusTerima, catatan } = parsed.data;
 
   // Pastikan siswa ini beneran anaknya akun yang login.
-  const siswa = await prisma.siswa.findFirst({ where: { id: siswaId, orangtuaId: orangtua.id } });
+  const siswa = await prisma.siswa.findFirst({
+    where: { id: siswaId, orangtuaId: orangtua.id },
+    include: { persetujuanOrangtua: true },
+  });
   if (!siswa) {
     return NextResponse.json({ error: "Data siswa tidak ditemukan untuk akun ini" }, { status: 403 });
+  }
+  // Anak yg orang tuanya memilih "tidak bersedia" gak ikut pembagian makanan, jadi gak ada
+  // penerimaan yg perlu dikonfirmasi (UI-nya juga nyembunyiin tombol konfirmasi).
+  if (siswa.persetujuanOrangtua?.bersedia === false) {
+    return NextResponse.json(
+      { error: "Anak ini tercatat tidak ikut program. Ubah keputusan di Profil Anak bila perlu." },
+      { status: 409 }
+    );
   }
 
   const existing = await prisma.konfirmasiOrangtua.findFirst({

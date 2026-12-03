@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Avatar,
+  Badge,
   Body1,
   Button,
   Caption1,
@@ -14,15 +15,21 @@ import {
   SkeletonItem,
   Spinner,
   Subtitle2,
-  Text,
+  Tab,
+  TabList,
   Textarea,
 } from "@fluentui/react-components";
 import {
+  CalendarLtrRegular,
+  ChatWarningRegular,
   CheckmarkCircleRegular,
   ClockRegular,
   DismissRegular,
+  EmojiRegular,
   FoodRegular,
+  HomeRegular,
   PeopleCommunityRegular,
+  PersonRegular,
   SendRegular,
   StarRegular,
   WarningRegular,
@@ -34,95 +41,75 @@ import { PersetujuanOrangtuaGate } from "@/components/formulir-persetujuan-orang
 import { SectionCard } from "@/components/ui/section-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Expandable } from "@/components/ui/expandable";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useAppToast } from "@/components/ui/toast";
-import { formatAngkaID } from "@/lib/format";
+import { MenuDetail, labelWaktuMakan, namaKomponenMenu, type MenuOrtu } from "@/components/orangtua/menu-detail";
+import { MenuKalender } from "@/components/orangtua/menu-kalender";
+import { ProfilAnak } from "@/components/orangtua/profil-anak";
+import { FeedbackAnakRingkas, type FeedbackAnakData } from "@/components/orangtua/feedback-anak-ringkas";
+import type { JenjangBgn } from "@/lib/bgn";
 
 type ChildData = {
   siswa: { id: string; nama: string; kelas: string | null };
-  sekolah: { namaSekolah: string };
+  sekolah: { namaSekolah: string; jenjang: JenjangBgn };
+  bersedia: boolean | null;
   distribusi: {
     id: string;
     status: string;
-    menu: {
-      tanggal: string;
-      deskripsi: string;
-      fotoUrl: string | null;
-      jumlahPorsi: number;
-      nomorMenu: number | null;
-      siklus: number | null;
-      energiKategoriI: number | null;
-      proteinKategoriI: number | null;
-      lemakKategoriI: number | null;
-      karbohidratKategoriI: number | null;
-      energiKategoriII: number | null;
-      proteinKategoriII: number | null;
-      lemakKategoriII: number | null;
-      karbohidratKategoriII: number | null;
-      sppg: { id: string; namaSppg: string };
-    };
+    waktuKirim: string | null;
+    waktuTerima: string | null;
+    hariIni: boolean;
+    menu: MenuOrtu & { sppg: { id: string; namaSppg: string } };
   } | null;
   konfirmasi: { statusTerima: string; catatan: string | null } | null;
 };
 
-// Blok nilai gizi read-only.
-function GiziBlock({
-  label,
-  energi,
-  protein,
-  lemak,
-  karbohidrat,
-}: {
-  label: string;
-  energi: number;
-  protein: number;
-  lemak: number;
-  karbohidrat: number;
-}) {
-  const nilai: [string, number, string][] = [
-    ["Energi", energi, "kkal"],
-    ["Protein", protein, "g"],
-    ["Lemak", lemak, "g"],
-    ["Karbo", karbohidrat, "g"],
-  ];
-  return (
-    <div className="rounded-fluent-m border border-stroke2 bg-bg2 p-3">
-      <Caption1 className="font-semibold text-fg2">{label}</Caption1>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {nilai.map(([l, v, u]) => (
-          <div key={l} className="flex flex-col">
-            <Caption1 className="text-fg3">{l}</Caption1>
-            <Text weight="semibold" className="tabular-nums">
-              {formatAngkaID(v)} <Caption1 className="text-fg3">{u}</Caption1>
-            </Text>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+type FeedbackResponse = { rentangHari: number; agregatMin: number; children: FeedbackAnakData[] };
+
+type TabValue = "beranda" | "menu" | "pengaduan" | "profil";
+
+function jamWib(iso: string) {
+  return new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 }
 
+function tanggalWib(iso: string) {
+  return new Date(iso).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Jakarta" });
+}
+
+// Portal orang tua -- UT Des 2026: dipecah jadi tab biar beranda tetap ringkas (ringkasan
+// anak, menu hari ini, akses cepat pengaduan) & data dasar/statis terpisah dari aktivitas
+// harian (pakar). Beranda = 1 halaman ringkas sesuai permintaan orang tua.
 export function OrangtuaDashboard() {
+  const [tab, setTab] = useState<TabValue>("beranda");
   const [children, setChildren] = useState<ChildData[]>([]);
+  const [feedback, setFeedback] = useState<FeedbackResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [masalahOpenFor, setMasalahOpenFor] = useState<string | null>(null);
   const [catatan, setCatatan] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pengaduanUntuk, setPengaduanUntuk] = useState<string | undefined>(undefined);
   const toast = useAppToast();
 
-  function load() {
+  const load = useCallback(() => {
     return fetch("/api/orangtua/menu-hari-ini")
       .then((r) => r.json())
       .then((d) => setChildren(d.children ?? []));
-  }
+  }, []);
+
+  const loadFeedback = useCallback(() => {
+    return fetch("/api/orangtua/feedback-anak")
+      .then((r) => r.json())
+      .then((d) => setFeedback(d));
+  }, []);
 
   useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, []);
+    Promise.all([load(), loadFeedback()]).finally(() => setLoading(false));
+  }, [load, loadFeedback]);
 
   async function submitKonfirmasi(child: ChildData, statusTerima: "diterima" | "ada_masalah", note?: string) {
     if (!child.distribusi) return;
     setBusy(true);
-    await fetch("/api/orangtua/konfirmasi", {
+    const res = await fetch("/api/orangtua/konfirmasi", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -133,210 +120,266 @@ export function OrangtuaDashboard() {
       }),
     });
     await load();
-    toast(statusTerima === "diterima" ? "Terima kasih, konfirmasi tercatat" : "Laporan terkirim", {
-      intent: statusTerima === "diterima" ? "success" : "warning",
-    });
+    if (res.ok) {
+      toast(statusTerima === "diterima" ? "Terima kasih, konfirmasi tercatat" : "Laporan terkirim", {
+        intent: statusTerima === "diterima" ? "success" : "warning",
+      });
+    } else {
+      const d = await res.json().catch(() => ({}));
+      toast("Gagal menyimpan konfirmasi", { intent: "error", body: d.error });
+    }
     setBusy(false);
     setMasalahOpenFor(null);
     setCatatan("");
   }
 
+  function laporkan(siswaId: string) {
+    setPengaduanUntuk(siswaId);
+    setTab("pengaduan");
+  }
+
+  const anakOpsi = children.map((c) => ({ id: c.siswa.id, nama: c.siswa.nama }));
+
   return (
     <PersetujuanOrangtuaGate>
-      <DashboardShell title="Portal Orang Tua" subtitle="Menu hari ini & konfirmasi anak menerima makan">
-        {loading && (
-          <Skeleton aria-label="Memuat data anak" className="grid gap-4 lg:grid-cols-2">
-            <SkeletonItem size={128} shape="rectangle" />
-            <SkeletonItem size={128} shape="rectangle" />
-          </Skeleton>
-        )}
-        {!loading && children.length === 0 && (
-          <SectionCard>
-            <EmptyState icon={<PeopleCommunityRegular />} title="Belum ada data anak terhubung ke akun ini" />
-          </SectionCard>
-        )}
-
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          {children.map((child) => {
-            const menungguSekolah = child.distribusi?.status === "dikirim";
-            const menu = child.distribusi?.menu;
-            const adaGiziI =
-              menu &&
-              menu.energiKategoriI != null &&
-              menu.proteinKategoriI != null &&
-              menu.lemakKategoriI != null &&
-              menu.karbohidratKategoriI != null;
-            const adaGiziII =
-              menu &&
-              menu.energiKategoriII != null &&
-              menu.proteinKategoriII != null &&
-              menu.lemakKategoriII != null &&
-              menu.karbohidratKategoriII != null;
-
-            return (
-              <SectionCard
-                key={child.siswa.id}
-                icon={<Avatar name={child.siswa.nama} size={36} color="colorful" />}
-                title={child.siswa.nama}
-                description={`${child.siswa.kelas ? `${child.siswa.kelas} · ` : ""}${child.sekolah.namaSekolah}`}
-              >
-                <div className="flex flex-col gap-1 rounded-fluent-l bg-brand-bg2 p-3">
-                  <Caption1 className="inline-flex items-center gap-1 font-semibold text-brand">
-                    <FoodRegular /> Menu hari ini
-                  </Caption1>
-                  {child.distribusi && menu ? (
-                    <>
-                      <Subtitle2>{menu.deskripsi}</Subtitle2>
-                      {menu.nomorMenu != null && menu.siklus != null && (
-                        <Caption1 className="text-fg3">
-                          Menu {menu.nomorMenu} · Siklus {menu.siklus}
-                        </Caption1>
-                      )}
-                    </>
-                  ) : (
-                    <Body1 className="text-fg3">Belum ada menu yang tercatat hari ini.</Body1>
-                  )}
-                </div>
-
-                {child.distribusi && menu && (menu.fotoUrl || adaGiziI || adaGiziII) && (
-                  <Expandable summary="Lihat rincian menu">
-                    <div className="flex flex-col gap-3">
-                      {menu.fotoUrl && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={menu.fotoUrl}
-                          alt={`Foto menu: ${menu.deskripsi}`}
-                          className="max-h-80 w-full rounded-fluent-m border border-stroke2 bg-bg3 object-contain"
-                        />
-                      )}
-                      {adaGiziI && (
-                        <GiziBlock
-                          label="Nilai Gizi – Kategori I (SD)"
-                          energi={menu.energiKategoriI!}
-                          protein={menu.proteinKategoriI!}
-                          lemak={menu.lemakKategoriI!}
-                          karbohidrat={menu.karbohidratKategoriI!}
-                        />
-                      )}
-                      {adaGiziII && (
-                        <GiziBlock
-                          label="Nilai Gizi – Kategori II (SMP ke atas)"
-                          energi={menu.energiKategoriII!}
-                          protein={menu.proteinKategoriII!}
-                          lemak={menu.lemakKategoriII!}
-                          karbohidrat={menu.karbohidratKategoriII!}
-                        />
-                      )}
-                    </div>
-                  </Expandable>
-                )}
-
-                {child.distribusi && menungguSekolah && (
-                  <MessageBar layout="multiline" intent="info" icon={<ClockRegular />}>
-                    <MessageBarBody>Menunggu konfirmasi sekolah, belum bisa dikonfirmasi dulu.</MessageBarBody>
-                  </MessageBar>
-                )}
-
-                {child.distribusi && !menungguSekolah && !child.konfirmasi && masalahOpenFor !== child.siswa.id && (
-                  <div className="flex flex-col gap-2">
-                    <Subtitle2>Apakah {child.siswa.nama} menerima makan hari ini?</Subtitle2>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <Button
-                        appearance="primary"
-                        size="large"
-                        disabled={busy}
-                        icon={busy ? <Spinner size="tiny" /> : <CheckmarkCircleRegular />}
-                        onClick={() => submitKonfirmasi(child, "diterima")}
-                      >
-                        Ya, diterima
-                      </Button>
-                      <Button
-                        size="large"
-                        disabled={busy}
-                        icon={<WarningRegular />}
-                        onClick={() => setMasalahOpenFor(child.siswa.id)}
-                      >
-                        Tidak / ada masalah
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {masalahOpenFor === child.siswa.id && (
-                  <div className="flex flex-col gap-2 mbg-rise">
-                    <Field label="Ceritain apa yang terjadi">
-                      <Textarea
-                        resize="vertical"
-                        rows={3}
-                        value={catatan}
-                        onChange={(_, d) => setCatatan(d.value)}
-                        placeholder={`Contoh: ${child.siswa.nama} bilang gak kebagian nasi hari ini...`}
-                      />
-                    </Field>
-                    <div className="flex justify-end gap-2">
-                      <Button icon={<DismissRegular />} onClick={() => setMasalahOpenFor(null)}>
-                        Batal
-                      </Button>
-                      <Button
-                        appearance="primary"
-                        disabled={busy}
-                        icon={busy ? <Spinner size="tiny" /> : <SendRegular />}
-                        onClick={() => submitKonfirmasi(child, "ada_masalah", catatan)}
-                      >
-                        Kirim Laporan
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {child.konfirmasi &&
-                  (child.konfirmasi.statusTerima === "diterima" ? (
-                    <MessageBar layout="multiline" intent="success">
-                      <MessageBarBody>
-                        Terima kasih sudah konfirmasi. {child.siswa.nama} tercatat menerima makan hari ini.
-                      </MessageBarBody>
-                    </MessageBar>
-                  ) : (
-                    <MessageBar layout="multiline" intent="warning">
-                      <MessageBarBody>Laporan terkirim. Status: menunggu ditindaklanjuti.</MessageBarBody>
-                    </MessageBar>
-                  ))}
-
-                {child.distribusi && !menungguSekolah && (
-                  <>
-                    <Divider />
-                    <div className="flex flex-col gap-2">
-                      <Caption1 className="inline-flex items-center gap-1 font-semibold text-fg2">
-                        <StarRegular /> Rating
-                      </Caption1>
-                      <RatingWidget
-                        endpoint="/api/orangtua/rating"
-                        extraBody={{ sppgId: child.distribusi.menu.sppg.id }}
-                        label={`Kasih rating buat ${child.distribusi.menu.sppg.namaSppg}`}
-                      />
-                    </div>
-                  </>
-                )}
-              </SectionCard>
-            );
-          })}
+      <DashboardShell title="Portal Orang Tua" subtitle="Menu hari ini, konfirmasi, dan pengaduan untuk anak Anda">
+        <div className="overflow-x-auto rounded-fluent-l bg-bg1 px-1 shadow-sm mbg-rise">
+          <TabList
+            selectedValue={tab}
+            onTabSelect={(_, d) => {
+              setTab(d.value as TabValue);
+              // Data beranda bisa berubah dari tab lain (mis. ubah keputusan di Profil Anak).
+              if (d.value === "beranda") {
+                load();
+                loadFeedback();
+              }
+            }}
+            size="large"
+          >
+            <Tab value="beranda" icon={<HomeRegular />}>
+              Beranda
+            </Tab>
+            <Tab value="menu" icon={<CalendarLtrRegular />}>
+              Menu
+            </Tab>
+            <Tab value="pengaduan" icon={<ChatWarningRegular />}>
+              Pengaduan
+            </Tab>
+            <Tab value="profil" icon={<PersonRegular />}>
+              Profil Anak
+            </Tab>
+          </TabList>
         </div>
 
-        {children.some((c) => c.distribusi) && (
+        {tab === "beranda" && (
+          <>
+            {loading && (
+              <Skeleton aria-label="Memuat data anak" className="grid gap-4 lg:grid-cols-2">
+                <SkeletonItem size={128} shape="rectangle" />
+                <SkeletonItem size={128} shape="rectangle" />
+              </Skeleton>
+            )}
+            {!loading && children.length === 0 && (
+              <SectionCard>
+                <EmptyState icon={<PeopleCommunityRegular />} title="Belum ada data anak terhubung ke akun ini" />
+              </SectionCard>
+            )}
+
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              {children.map((child) => {
+                const d = child.distribusi;
+                const menu = d?.menu;
+                const ikut = child.bersedia !== false;
+                const menungguSekolah = d?.status === "dikirim";
+                const komponen = menu ? namaKomponenMenu(menu) : [];
+                const fb = feedback?.children.find((f) => f.siswa.id === child.siswa.id);
+
+                return (
+                  <SectionCard
+                    key={child.siswa.id}
+                    icon={<Avatar name={child.siswa.nama} size={36} color="colorful" />}
+                    title={child.siswa.nama}
+                    description={`${child.siswa.kelas ? `${child.siswa.kelas} · ` : ""}${child.sekolah.namaSekolah}`}
+                    action={
+                      <Button size="small" icon={<ChatWarningRegular />} onClick={() => laporkan(child.siswa.id)}>
+                        Laporkan masalah
+                      </Button>
+                    }
+                  >
+                    {!ikut && (
+                      <MessageBar layout="multiline" intent="warning">
+                        <MessageBarBody>
+                          {child.siswa.nama} tercatat <b>tidak ikut program</b>. Menu tetap ditampilkan sebagai informasi.
+                          Keputusan bisa diubah di tab Profil Anak.
+                        </MessageBarBody>
+                      </MessageBar>
+                    )}
+
+                    <div className="flex flex-col gap-1 rounded-fluent-l bg-brand-bg2 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Caption1 className="inline-flex items-center gap-1 font-semibold text-brand">
+                          <FoodRegular /> {d?.hariIni ? "Menu hari ini" : d ? "Menu terakhir" : "Menu hari ini"}
+                        </Caption1>
+                        {d && <StatusBadge status={d.status} />}
+                      </div>
+                      {d && menu ? (
+                        <>
+                          {d.waktuKirim && (
+                            <Caption1 className="text-fg2">
+                              {tanggalWib(d.waktuKirim)}
+                              {labelWaktuMakan(menu.untukWaktu) ? ` · ${labelWaktuMakan(menu.untukWaktu)}` : ""}
+                              {` · dikirim ${jamWib(d.waktuKirim)}`}
+                              {d.waktuTerima ? ` · diterima sekolah ${jamWib(d.waktuTerima)}` : ""}
+                            </Caption1>
+                          )}
+                          <Subtitle2>{komponen.join(", ") || "Menu"}</Subtitle2>
+                          {!d.hariIni && (
+                            <Caption1 className="text-fg3">Belum ada menu untuk hari ini, ini menu terakhir yang dikirim.</Caption1>
+                          )}
+                        </>
+                      ) : (
+                        <Body1 className="text-fg3">Belum ada menu yang tercatat.</Body1>
+                      )}
+                    </div>
+
+                    {d && menu && (
+                      <Expandable summary="Lihat foto & informasi gizi">
+                        <MenuDetail menu={menu} jenjang={child.sekolah.jenjang} />
+                      </Expandable>
+                    )}
+
+                    {ikut && d && menungguSekolah && (
+                      <MessageBar layout="multiline" intent="info" icon={<ClockRegular />}>
+                        <MessageBarBody>Menunggu konfirmasi sekolah, belum bisa dikonfirmasi dulu.</MessageBarBody>
+                      </MessageBar>
+                    )}
+
+                    {ikut && d && !menungguSekolah && !child.konfirmasi && masalahOpenFor !== child.siswa.id && (
+                      <div className="flex flex-col gap-2">
+                        <Subtitle2>Apakah {child.siswa.nama} menerima makanan ini?</Subtitle2>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <Button
+                            appearance="primary"
+                            size="large"
+                            disabled={busy}
+                            icon={busy ? <Spinner size="tiny" /> : <CheckmarkCircleRegular />}
+                            onClick={() => submitKonfirmasi(child, "diterima")}
+                          >
+                            Ya, diterima
+                          </Button>
+                          <Button
+                            size="large"
+                            disabled={busy}
+                            icon={<WarningRegular />}
+                            onClick={() => setMasalahOpenFor(child.siswa.id)}
+                          >
+                            Tidak / ada masalah
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {masalahOpenFor === child.siswa.id && (
+                      <div className="flex flex-col gap-2 mbg-rise">
+                        <Field
+                          label="Ceritain apa yang terjadi"
+                          hint="Untuk masalah serius (makanan basi, benda asing, anak sakit), gunakan tombol Laporkan masalah."
+                        >
+                          <Textarea
+                            resize="vertical"
+                            rows={3}
+                            value={catatan}
+                            onChange={(_, v) => setCatatan(v.value)}
+                            placeholder={`Contoh: ${child.siswa.nama} bilang gak kebagian nasi hari ini...`}
+                          />
+                        </Field>
+                        <div className="flex justify-end gap-2">
+                          <Button icon={<DismissRegular />} onClick={() => setMasalahOpenFor(null)}>
+                            Batal
+                          </Button>
+                          <Button
+                            appearance="primary"
+                            disabled={busy}
+                            icon={busy ? <Spinner size="tiny" /> : <SendRegular />}
+                            onClick={() => submitKonfirmasi(child, "ada_masalah", catatan)}
+                          >
+                            Kirim Laporan
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {child.konfirmasi &&
+                      (child.konfirmasi.statusTerima === "diterima" ? (
+                        <MessageBar layout="multiline" intent="success">
+                          <MessageBarBody>
+                            Terima kasih sudah konfirmasi. {child.siswa.nama} tercatat menerima makanan ini.
+                          </MessageBarBody>
+                        </MessageBar>
+                      ) : (
+                        <MessageBar layout="multiline" intent="warning">
+                          <MessageBarBody>Laporan terkirim. Status: menunggu ditindaklanjuti.</MessageBarBody>
+                        </MessageBar>
+                      ))}
+
+                    {fb && feedback && (
+                      <>
+                        <Divider />
+                        <div className="flex flex-col gap-1">
+                          <Caption1 className="inline-flex items-center gap-1 font-semibold text-fg2">
+                            <EmojiRegular /> Suara Anak
+                            {fb.jawaban.length > 0 && (
+                              <Badge appearance="tint" shape="rounded" size="small" color="brand">
+                                {fb.jawaban.length}
+                              </Badge>
+                            )}
+                          </Caption1>
+                          <FeedbackAnakRingkas
+                            data={fb}
+                            rentangHari={feedback.rentangHari}
+                            agregatMin={feedback.agregatMin}
+                            onBerubah={loadFeedback}
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {ikut && d && !menungguSekolah && (
+                      <>
+                        <Divider />
+                        <div className="flex flex-col gap-2">
+                          <Caption1 className="inline-flex items-center gap-1 font-semibold text-fg2">
+                            <StarRegular /> Rating
+                          </Caption1>
+                          <RatingWidget
+                            endpoint="/api/orangtua/rating"
+                            extraBody={{ sppgId: d.menu.sppg.id }}
+                            label={`Kasih rating buat ${d.menu.sppg.namaSppg}`}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </SectionCard>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {tab === "menu" && <MenuKalender />}
+
+        {tab === "pengaduan" && (
           <PengaduanPanel
+            key={pengaduanUntuk ?? "semua"}
             endpoint="/api/orangtua/pengaduan"
-            title="Pengaduan ke SPPG"
-            extraBody={(() => {
-              const withDistribusi = children.find((c) => c.distribusi);
-              return withDistribusi
-                ? {
-                    sppgId: withDistribusi.distribusi!.menu.sppg.id,
-                    distribusiId: withDistribusi.distribusi!.id,
-                  }
-                : {};
-            })()}
+            title="Pengaduan & Masukan"
+            berkategori
+            anakOpsi={anakOpsi}
+            siswaIdAwal={pengaduanUntuk}
           />
         )}
+
+        {tab === "profil" && <ProfilAnak />}
       </DashboardShell>
     </PersetujuanOrangtuaGate>
   );

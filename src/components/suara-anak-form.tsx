@@ -23,6 +23,7 @@ import { PublicShell } from "@/components/public-shell";
 import { SectionCard } from "@/components/ui/section-card";
 import {
   INTRO_SUARA_ANAK,
+  INFO_JAWABAN_DILIHAT_ORTU,
   PERTANYAAN_PENILAIAN,
   OPSI_PENILAIAN,
   PERTANYAAN_ALASAN_SUKA,
@@ -295,6 +296,7 @@ export function SuaraAnakForm() {
     <PublicShell title="Suara Anak MBG 🍽️" subtitle="Ceritain pendapatmu soal makan hari ini" maxWidth="max-w-2xl">
       <SectionCard>
         <Body1 className="text-fg2">{INTRO_SUARA_ANAK}</Body1>
+        <Caption1 className="rounded-fluent-m bg-info-bg px-3 py-2 text-info">{INFO_JAWABAN_DILIHAT_ORTU}</Caption1>
         <div className="sticky top-0 z-[1] -mx-1 flex flex-col gap-1 bg-bg1 px-1 py-2">
           <div className="flex justify-between">
             <Caption1 className="text-fg3">Pertanyaan wajib</Caption1>

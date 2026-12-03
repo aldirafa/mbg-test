@@ -9,7 +9,15 @@ export async function GET() {
   }
   const pengaduan = await prisma.pengaduan.findMany({
     orderBy: { createdAt: "desc" },
-    include: { sekolah: true, orangtua: true, sppg: true },
+    include: {
+      sekolah: true,
+      orangtua: true,
+      sppg: true,
+      siswa: { select: { nama: true, kelas: true, sekolah: { select: { namaSekolah: true } } } },
+    },
   });
+  // UT Des 2026: insiden keamanan pangan yg belum selesai selalu di paling atas.
+  const prioritas = (p: (typeof pengaduan)[number]) => (p.jenis === "insiden" && p.status !== "selesai" ? 0 : 1);
+  pengaduan.sort((a, b) => prioritas(a) - prioritas(b));
   return NextResponse.json({ pengaduan });
 }

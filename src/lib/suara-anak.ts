@@ -18,6 +18,11 @@
 export const INTRO_SUARA_ANAK =
   "Website Suara Anak ini dirancang agar peserta didik dapat memberi umpan balik langsung atas menu makan siang harian dalam Program Makan Bergizi Gratis. Data ini menjadi input harian bagi Satuan Pelayanan Pemenuhan Gizi (SPPG) untuk menilai penerimaan menu dan tingkat sisa makanan per hari. Jawabanmu membantu sekolah membuat makanan yang lebih enak, nyaman, dan sesuai dengan kebutuhan anak.";
 
+// Tambahan UT Des 2026 (BUKAN teks verbatim tim -- teks di atas tetap utuh): sejak orang
+// tua bisa lihat jawaban anaknya sendiri di portal orang tua, anak perlu dikasih tahu.
+export const INFO_JAWABAN_DILIHAT_ORTU =
+  "Jawabanmu bisa dilihat oleh orang tuamu di Portal Orang Tua. Guru dan teman tidak bisa melihat jawabanmu. Kritik dan keluhanmu tidak akan membuatmu dihukum.";
+
 export type OpsiSuaraAnak = {
   value: string;
   label: string;
