@@ -21,6 +21,8 @@ import {
   OPSI_ALASAN_TIDAK_HABIS,
   OPSI_KONDISI_KEMASAN,
   OPSI_PERBAIKAN,
+  LABEL_CARA_MENGISI,
+  type CaraMengisi,
   type OpsiSuaraAnak,
 } from "@/lib/suara-anak";
 
@@ -42,6 +44,9 @@ type FeedbackItem = {
   createdAt: string;
   sekolah: { namaSekolah: string };
   tanggal: string;
+  mode: "harian" | "mingguan";
+  caraMengisi: CaraMengisi;
+  durasiDetik: number | null;
   siswa?: { nama: string; nisNisn: string };
 };
 
@@ -78,7 +83,10 @@ function FeedbackAnakContent() {
   // ke boolean suka/habis legacy buat hitung ringkasan & tampilan per-baris.
   const totalSuka = list.filter((f) => (f.penilaian ? f.penilaian !== "tidak_suka" : f.suka)).length;
   const totalHabis = list.filter((f) => (f.kondisiHabis ? f.kondisiHabis === "habis" : f.habis)).length;
-  const belumTerverifikasi = list.filter((f) => !f.lokasiTerverifikasi).length;
+  // Lokasi cuma relevan utk pengisian lewat HP di sekolah (bukan dibantu ortu di rumah / luring).
+  const belumTerverifikasi = list.filter(
+    (f) => !f.lokasiTerverifikasi && (f.caraMengisi === "sendiri" || f.caraMengisi === "dibantu_guru")
+  ).length;
 
   if (loading)
     return (
@@ -121,11 +129,24 @@ function FeedbackAnakContent() {
                   </Text>
                   <Caption1 className="text-fg3">{formatTanggalPendek(f.createdAt)}</Caption1>
                 </div>
-                {!f.lokasiTerverifikasi && (
-                  <Badge appearance="tint" color="warning" icon={<WarningRegular />}>
-                    Lokasi belum terverifikasi
-                  </Badge>
-                )}
+                <span className="flex flex-wrap gap-1">
+                  {f.mode === "mingguan" && (
+                    <Badge appearance="outline" color="informative">
+                      Mingguan
+                    </Badge>
+                  )}
+                  {f.caraMengisi !== "sendiri" && (
+                    <Badge appearance="tint" color="subtle">
+                      {LABEL_CARA_MENGISI[f.caraMengisi]}
+                    </Badge>
+                  )}
+                  {/* Lokasi cuma relevan kalau diisi lewat HP di sekolah (bukan di rumah/luring). */}
+                  {!f.lokasiTerverifikasi && (f.caraMengisi === "sendiri" || f.caraMengisi === "dibantu_guru") && (
+                    <Badge appearance="tint" color="warning" icon={<WarningRegular />}>
+                      Lokasi belum terverifikasi
+                    </Badge>
+                  )}
+                </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Badge appearance="outline" color="brand">

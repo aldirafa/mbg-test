@@ -51,12 +51,14 @@ import {
   SendRegular,
   StarRegular,
   VehicleTruckProfileRegular,
+  EmojiRegular,
 } from "@fluentui/react-icons";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { PengaduanPanel } from "@/components/pengaduan-panel";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { SegmentedRadioGroup } from "@/components/ui/radio-group";
 import { StatusChip } from "@/components/ui/status-chip";
+import { SuaraAnakSppg } from "@/components/sppg/suara-anak-sppg";
 import { infoStatus } from "@/lib/status";
 import { CreatableCombobox } from "@/components/ui/combobox";
 import { LabeledCheckbox } from "@/components/ui/checkbox";
@@ -935,7 +937,7 @@ export function SppgDashboard() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"unggah" | "riwayat" | "pengaduan">("unggah");
+  const [tab, setTab] = useState<"unggah" | "riwayat" | "suara" | "pengaduan">("unggah");
   const toast = useAppToast();
 
   useEffect(() => {
@@ -1052,6 +1054,9 @@ export function SppgDashboard() {
           </Tab>
           <Tab value="riwayat" icon={<HistoryRegular />}>
             Riwayat Distribusi
+          </Tab>
+          <Tab value="suara" icon={<EmojiRegular />}>
+            Suara Anak
           </Tab>
           <Tab value="pengaduan" icon={<ChatWarningRegular />}>
             Pengaduan
@@ -1173,6 +1178,8 @@ export function SppgDashboard() {
           </div>
         </div>
       )}
+
+      {tab === "suara" && <SuaraAnakSppg />}
 
       {tab === "pengaduan" && (
         <PengaduanPanel endpoint="/api/sppg/pengaduan" title="Pengaduan Masuk" readOnly showSubmitter />

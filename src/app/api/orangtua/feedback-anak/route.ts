@@ -48,6 +48,9 @@ export async function GET() {
           kondisiKemasan: true,
           perbaikanDiinginkan: true,
           catatanPerbaikan: true,
+          caraMengisi: true,
+          mode: true,
+          periodeMulai: true,
           distribusi: { select: { waktuKirim: true, menu: { select: { items: { select: { namaMenu: true } } } } } },
           klarifikasi: {
             where: { orangtuaId: orangtua.id },

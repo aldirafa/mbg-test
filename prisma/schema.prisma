@@ -119,6 +119,7 @@ model Sppg {
   menuHarian  MenuHarian[]
   ratings     Rating[]
   pengaduan   Pengaduan[]
+  pengumuman  PengumumanTindakLanjut[]
 
   @@map("sppg")
 }
@@ -159,6 +160,9 @@ model Sekolah {
   jadwalTerimaPagi  String? @map("jadwal_terima_pagi")
   jadwalTerimaSiang String? @map("jadwal_terima_siang")
   zonaWaktu         String  @default("WIB") @map("zona_waktu")
+  // UT Des 2026 (Tema C): Suara Anak diisi harian (per menu) atau mingguan (menu sepekan,
+  // 1x per anak per minggu). Diatur Dinas per sekolah, default harian.
+  modeSuaraAnak     ModeSuaraAnak @default(harian) @map("mode_suara_anak")
   provinsi       String? @map("provinsi")
   kabupatenKota  String? @map("kabupaten_kota")
 
@@ -169,6 +173,7 @@ model Sekolah {
   ratings       Rating[]
   pengaduanList Pengaduan[]
   refleksiMingguan RefleksiMingguan[]
+  pengumuman       PengumumanTindakLanjut[]
 
   @@map("sekolah")
 }
@@ -392,7 +397,9 @@ enum PenanggungJawabPengaduan {
 // Dinas (bukan role dinas biasa), sesuai kesepakatan konsep -- lihat README.
 model FeedbackAnak {
   id                  String   @id @default(cuid())
-  distribusiId        String   @map("distribusi_id")
+  // Mode harian: distribusi (menu) yg dinilai. Mode mingguan (UT Des 2026, Tema C): null --
+  // yg dinilai menu sepekan `periodeMulai`.
+  distribusiId        String?  @map("distribusi_id")
   siswaId             String   @map("siswa_id")
   // LEGACY (binary) -- dipertahankan & dihitung OTOMATIS dari field baru di bawah saat
   // create (backward-compat sama src/lib/triangulasi.ts, gak diubah logicnya). Form baru
@@ -423,13 +430,28 @@ model FeedbackAnak {
   // manual, BUKAN ditolak otomatis (Bagian 3.3 Dok Teknis).
   lokasiTerverifikasi Boolean  @default(false) @map("lokasi_terverifikasi")
   createdAt           DateTime @default(now()) @map("created_at")
+  // --- UT Des 2026 (Tema C) ---------------------------------------------------------
+  mode                ModeSuaraAnak @default(harian)
+  // Mode mingguan: Senin (tanggal WIB) minggu yg dinilai. Null utk mode harian.
+  periodeMulai        DateTime?     @db.Date @map("periode_mulai")
+  // Siapa yg mengisi (pakar: bedakan suara langsung anak dari jawaban yg dibantu/proxy).
+  caraMengisi         CaraMengisi   @default(sendiri) @map("cara_mengisi")
+  // Akun yg mencatat kalau bukan anak sendiri (ortu via portal / sekolah input luring).
+  dicatatOlehUserId   String?       @map("dicatat_oleh_user_id")
+  // Lama pengisian (detik) -- target desain <= 5 menit (masukan anak), utk evaluasi.
+  durasiDetik         Int?          @map("durasi_detik")
 
-  distribusi Distribusi @relation(fields: [distribusiId], references: [id])
+  // Restrict (bukan default SetNull utk relasi opsional): menu yg sudah dinilai anak gak
+  // boleh terhapus diam-diam & bikin jawaban anak kehilangan menunya (perilaku lama).
+  distribusi Distribusi? @relation(fields: [distribusiId], references: [id], onDelete: Restrict)
   siswa      Siswa      @relation(fields: [siswaId], references: [id])
   klarifikasi KlarifikasiFeedbackAnak[]
 
   // Satu anak cuma bisa ngisi sekali per distribusi (hari) -- inti dari "cegah submit dobel".
+  // Mode mingguan: sekali per minggu (periodeMulai). NULL di Postgres gak dianggap sama,
+  // jadi kedua constraint gak saling ganggu antar-mode.
   @@unique([distribusiId, siswaId])
+  @@unique([siswaId, periodeMulai])
   @@map("feedback_anak")
 }
 
@@ -570,8 +592,11 @@ model Pengaduan {
   // Nullable: pengaduan lama (sebelum revisi ini) gak punya jenis/kategori.
   jenis           JenisPengaduan?
   kategori        String?
-  // Anak yg terkait (opsional, cuma utk pengaduan orang tua).
+  // Anak yg terkait (opsional) -- pengaduan orang tua, atau PELAPOR kalau dariSiswa.
   siswaId         String?                   @map("siswa_id")
+  // UT Des 2026 (Tema C): laporan masalah langsung dari anak lewat halaman Suara Anak.
+  // Ditampilkan sbg "Siswa (anonim)"; identitas cuma utk role admin.
+  dariSiswa       Boolean                   @default(false) @map("dari_siswa")
   // Diisi otomatis saat dibuat: insiden -> dinas, lainnya -> sppg (Dinas tetap bisa lihat
   // semua). Judgment call, lihat docs/pertanyaan-tim-tema-a.md.
   penanggungJawab PenanggungJawabPengaduan? @map("penanggung_jawab")
@@ -650,4 +675,44 @@ model KoreksiDistribusi {
 
   @@index([distribusiId, createdAt])
   @@map("koreksi_distribusi")
+}
+
+enum ModeSuaraAnak {
+  harian
+  mingguan
+}
+
+enum CaraMengisi {
+  sendiri
+  dibantu_guru
+  dibantu_ortu
+  luring_sekolah
+}
+
+enum StatusPengumuman {
+  menunggu
+  disetujui
+  ditolak
+}
+
+// Pengumuman tindak lanjut utk anak ("Kata kalian & tindak lanjutnya", UT Des 2026 Tema C):
+// SPPG menulis perbaikan yg dilakukan berdasarkan Suara Anak, Dinas menyetujui sebelum tampil
+// di halaman Suara Anak. sekolahId null = berlaku utk semua sekolah yg dilayani SPPG itu.
+model PengumumanTindakLanjut {
+  id                 String           @id @default(cuid())
+  sppgId             String           @map("sppg_id")
+  sekolahId          String?          @map("sekolah_id")
+  judul              String
+  isi                String
+  status             StatusPengumuman @default(menunggu)
+  catatanDinas       String?          @map("catatan_dinas")
+  diputuskanOlehUserId String?        @map("diputuskan_oleh_user_id")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  diputuskanAt       DateTime?        @map("diputuskan_at")
+
+  sppg    Sppg     @relation(fields: [sppgId], references: [id])
+  sekolah Sekolah? @relation(fields: [sekolahId], references: [id])
+
+  @@index([sppgId, createdAt])
+  @@map("pengumuman_tindak_lanjut")
 }

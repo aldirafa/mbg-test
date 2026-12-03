@@ -19,13 +19,15 @@ export const INFO_PENGGUNAAN_DATA: { judul: string; poin: string[] }[] = [
       "Menyiapkan makanan yang aman bagi anak, termasuk menu pengganti untuk anak dengan alergi atau kebutuhan khusus.",
       "Memantau apakah makanan diterima anak dengan baik, tepat waktu, dan sesuai standar.",
       "Menindaklanjuti pengaduan dan memperbaiki pelaksanaan program.",
+      "Suara Anak: anak boleh (tidak wajib) memberi pendapat tentang makanan. Jawabannya dipakai untuk memperbaiki menu dan tidak memengaruhi nilai atau penilaian anak di sekolah.",
     ],
   },
   {
     judul: "Siapa yang dapat melihat",
     poin: [
       "Orang tua: data anaknya sendiri, termasuk jawaban Suara Anak anaknya.",
-      "Sekolah dan SPPG: hanya jumlah siswa per jenis alergi/kebutuhan khusus, tanpa nama anak.",
+      "Sekolah dan SPPG: rekap jumlah tanpa nama (alergi/kebutuhan khusus dan ringkasan Suara Anak).",
+      "Sekolah juga melihat nama anak yang tidak ikut program, serta status sudah/belum mengisi Suara Anak (tanpa isi jawabannya).",
       "Dinas: rekap dan pengaduan untuk pengawasan. Identitas anak di Suara Anak hanya dapat dilihat admin.",
       "Publik: hanya angka gabungan di halaman Transparansi, tanpa data pribadi.",
     ],

@@ -47,10 +47,12 @@ import { MenuDetail, labelWaktuMakan, namaKomponenMenu, type MenuOrtu } from "@/
 import { MenuKalender } from "@/components/orangtua/menu-kalender";
 import { ProfilAnak } from "@/components/orangtua/profil-anak";
 import { FeedbackAnakRingkas, type FeedbackAnakData } from "@/components/orangtua/feedback-anak-ringkas";
+import { IsiSuaraAnakPendamping } from "@/components/suara-anak/isi-pendamping";
 import type { JenjangBgn } from "@/lib/bgn";
 
 type ChildData = {
   siswa: { id: string; nama: string; kelas: string | null };
+  suaraAnak: { mode: "harian" | "mingguan"; adaYangDinilai: boolean; sudahMengisi: boolean };
   sekolah: { namaSekolah: string; jenjang: JenjangBgn };
   bersedia: boolean | null;
   distribusi: {
@@ -88,6 +90,7 @@ export function OrangtuaDashboard() {
   const [catatan, setCatatan] = useState("");
   const [busy, setBusy] = useState(false);
   const [pengaduanUntuk, setPengaduanUntuk] = useState<string | undefined>(undefined);
+  const [isiSuaraUntuk, setIsiSuaraUntuk] = useState<string | null>(null);
   const toast = useAppToast();
 
   const load = useCallback(() => {
@@ -340,6 +343,30 @@ export function OrangtuaDashboard() {
                             agregatMin={feedback.agregatMin}
                             onBerubah={loadFeedback}
                           />
+                          {isiSuaraUntuk === child.siswa.id ? (
+                            <IsiSuaraAnakPendamping
+                              endpoint="/api/orangtua/suara-anak"
+                              siswaId={child.siswa.id}
+                              namaAnak={child.siswa.nama}
+                              mode={child.suaraAnak.mode}
+                              keterangan="Jawaban ditandai “dibantu orang tua” dan dihitung terpisah dari jawaban yang diisi anak sendiri."
+                              onBatal={() => setIsiSuaraUntuk(null)}
+                              onSelesai={() => {
+                                setIsiSuaraUntuk(null);
+                                load();
+                                loadFeedback();
+                              }}
+                            />
+                          ) : (
+                            child.suaraAnak.adaYangDinilai &&
+                            !child.suaraAnak.sudahMengisi && (
+                              <div>
+                                <Button size="small" icon={<EmojiRegular />} onClick={() => setIsiSuaraUntuk(child.siswa.id)}>
+                                  Isi Suara Anak bersama {child.siswa.nama}
+                                </Button>
+                              </div>
+                            )
+                          )}
                         </div>
                       </>
                     )}

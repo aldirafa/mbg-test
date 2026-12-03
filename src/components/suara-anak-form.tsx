@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   Body1,
   Button,
@@ -9,239 +9,137 @@ import {
   Input,
   MessageBar,
   MessageBarBody,
-  ProgressBar,
   Spinner,
   Subtitle2,
+  Textarea,
   Title2,
-  ToggleButton,
-  makeStyles,
-  mergeClasses,
-  tokens,
 } from "@fluentui/react-components";
-import { ArrowRepeatAllRegular, CheckmarkRegular, PersonRegular, SendRegular } from "@fluentui/react-icons";
+import {
+  ArrowLeftRegular,
+  ArrowRepeatAllRegular,
+  ArrowRightRegular,
+  ChatWarningRegular,
+  EditRegular,
+  HomeRegular,
+  PersonRegular,
+  SendRegular,
+} from "@fluentui/react-icons";
 import { PublicShell } from "@/components/public-shell";
 import { SectionCard } from "@/components/ui/section-card";
+import { PertanyaanSuaraAnak, TombolEmoji, type JawabanForm } from "@/components/suara-anak/pertanyaan";
+import { PanduanPendamping } from "@/components/suara-anak/pendamping";
 import {
-  INTRO_SUARA_ANAK,
+  KartuMenuAnak,
+  KartuProgres,
+  KataKalian,
+  PapanKelas,
+  type GamifikasiData,
+  type MenuAnak,
+  type PengumumanAnak,
+} from "@/components/suara-anak/beranda";
+import {
   INFO_JAWABAN_DILIHAT_ORTU,
-  PERTANYAAN_PENILAIAN,
-  OPSI_PENILAIAN,
-  PERTANYAAN_ALASAN_SUKA,
-  OPSI_ALASAN_SUKA,
-  PERTANYAAN_ALASAN_KURANG_SUKA,
-  OPSI_ALASAN_KURANG_SUKA,
-  tampilkanAlasanSuka,
-  tampilkanAlasanKurangSuka,
-  PERTANYAAN_KONDISI_HABIS,
-  OPSI_KONDISI_HABIS,
-  PERTANYAAN_ALASAN_TIDAK_HABIS,
-  OPSI_ALASAN_TIDAK_HABIS,
-  tampilkanAlasanTidakHabis,
-  PERTANYAAN_KONDISI_KEMASAN,
-  OPSI_KONDISI_KEMASAN,
-  PERTANYAAN_PERBAIKAN,
-  OPSI_PERBAIKAN,
-  type OpsiSuaraAnak,
+  INTRO_SUARA_ANAK,
+  KATEGORI_LAPORAN_ANAK,
+  OPSI_CARA_MENGISI_PUBLIK,
+  PESAN_APRESIASI,
+  type CaraMengisi,
 } from "@/lib/suara-anak";
+import type { RingkasanSuaraAnak } from "@/lib/suara-anak-agregat";
+import type { BarisPapanKelas } from "@/lib/gamifikasi";
 
-type Step = "form" | "submitting" | "sukses" | "error";
+type Sesi = {
+  siswa: { sapaan: string; kelas: string | null };
+  sekolah: { namaSekolah: string };
+  mode: "harian" | "mingguan";
+  adaYangDinilai: boolean;
+  sudahMengisi: boolean;
+  menu: MenuAnak[];
+  gamifikasi: GamifikasiData;
+  papanKelas: BarisPapanKelas[];
+  kelasKu: string;
+  ringkasanSekolah: RingkasanSuaraAnak;
+  pengumuman: PengumumanAnak[];
+};
 
-const useStyles = makeStyles({
-  emojiBtn: {
-    flex: "1 1 0",
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: tokens.spacingVerticalXS,
-    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalXS}`,
-    borderRadius: tokens.borderRadiusXLarge,
-    border: `2px solid ${tokens.colorNeutralStroke2}`,
-    backgroundColor: tokens.colorNeutralBackground1,
-    color: tokens.colorNeutralForeground1,
-    cursor: "pointer",
-    transitionProperty: "transform, border-color, background-color, box-shadow",
-    transitionDuration: tokens.durationNormal,
-    transitionTimingFunction: tokens.curveDecelerateMid,
-    ":hover": { backgroundColor: tokens.colorNeutralBackground1Hover, transform: "translateY(-1px)" },
-    ":active": { transform: "scale(0.97)" },
-    ":focus-visible": { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: "2px" },
-    "@media (prefers-reduced-motion: reduce)": { transitionDuration: "0.01ms" },
-  },
-  emojiBtnOn: {
-    borderTopColor: tokens.colorBrandStroke1,
-    borderRightColor: tokens.colorBrandStroke1,
-    borderBottomColor: tokens.colorBrandStroke1,
-    borderLeftColor: tokens.colorBrandStroke1,
-    backgroundColor: tokens.colorBrandBackground2,
-    boxShadow: tokens.shadow8,
-    transform: "scale(1.03)",
-    ":hover": { backgroundColor: tokens.colorBrandBackground2Hover, transform: "scale(1.03)" },
-  },
-  emoji: { fontSize: "32px", lineHeight: 1 },
-});
+type Step = "masuk" | "beranda" | "cara" | "penilaian" | "laporan" | "sukses" | "laporanSukses";
 
-function Pertanyaan({ judul, children }: { judul: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-3 mbg-rise">
-      <Subtitle2>{judul}</Subtitle2>
-      {children}
-    </div>
-  );
-}
-
-// Tombol besar emoji buat pilihan 3-way (penilaian / kondisi habis / kondisi kemasan).
-function TombolEmoji<T extends string>({
-  opsi,
-  value,
-  onChange,
-  label,
-}: {
-  opsi: OpsiSuaraAnak[];
-  value: T | null;
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  const s = useStyles();
-  return (
-    <div className="flex gap-2 sm:gap-3" role="radiogroup" aria-label={label}>
-      {opsi.map((o) => {
-        const on = value === o.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(o.value as T)}
-            className={mergeClasses(s.emojiBtn, on && s.emojiBtnOn)}
-          >
-            <span className={s.emoji} aria-hidden>
-              {o.label.split(" ")[0]}
-            </span>
-            <Caption1 className="text-center font-semibold leading-tight">
-              {o.label.split(" ").slice(1).join(" ")}
-            </Caption1>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// Chip multi-select, dipakai buat semua pertanyaan follow-up "bisa pilih lebih dari
-// satu" -- opsi dgn butuhTeksLainnya nampilin input teks tambahan pas dipilih.
-function MultiSelectChips({
-  opsi,
-  value,
-  onToggle,
-  teksLainnya,
-  onTeksLainnyaChange,
-}: {
-  opsi: OpsiSuaraAnak[];
-  value: string[];
-  onToggle: (v: string) => void;
-  teksLainnya?: string;
-  onTeksLainnyaChange?: (v: string) => void;
-}) {
-  const opsiLainnya = opsi.find((o) => o.butuhTeksLainnya);
-  const lainnyaDipilih = opsiLainnya != null && value.includes(opsiLainnya.value);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        {opsi.map((o) => {
-          const on = value.includes(o.value);
-          return (
-            <ToggleButton
-              key={o.value}
-              shape="circular"
-              checked={on}
-              appearance={on ? "primary" : "secondary"}
-              icon={on ? <CheckmarkRegular /> : undefined}
-              onClick={() => onToggle(o.value)}
-            >
-              {o.label}
-            </ToggleButton>
-          );
-        })}
-      </div>
-      {lainnyaDipilih && onTeksLainnyaChange && (
-        <Input
-          value={teksLainnya ?? ""}
-          onChange={(_, d) => onTeksLainnyaChange(d.value)}
-          placeholder="Sebutkan..."
-          aria-label="Sebutkan lainnya"
-        />
-      )}
-    </div>
-  );
-}
-
-// Formulir publik (tanpa login) Child Voice Interface -- diakses lewat QR di lingkungan
-// sekolah. Sengaja simpel & besar tombolnya (emoji), soalnya dipakai anak-anak.
-// Redesign 20 Sep (feedback tim Prof Elly) -- lihat src/lib/suara-anak.ts buat teks &
-// opsi verbatim yang dikasih tim.
+// Halaman publik Suara Anak (Child Voice Interface) -- diakses lewat QR/tautan kelas.
+// UT Des 2026 (Tema C) jadi alur bertahap:
+//   NIS -> beranda anak (menu + foto + gizi, poin/level, papan kelas, "kata kalian &
+//   tindak lanjutnya") -> pilih SIAPA yg mengisi (+ panduan pendamping kalau dibantu) ->
+//   penilaian harian/mingguan ATAU "Laporkan masalah" (jalur insidental, kapan saja) ->
+//   apresiasi + progres. Teks pertanyaan verbatim tim tetap di src/lib/suara-anak.ts.
 export function SuaraAnakForm() {
-  const [nisNisn, setNisNisn] = useState("");
-  const [penilaian, setPenilaian] = useState<string | null>(null);
-  const [alasanSuka, setAlasanSuka] = useState<string[]>([]);
-  const [alasanKurangSuka, setAlasanKurangSuka] = useState<string[]>([]);
-  const [alasanKurangSukaLainnya, setAlasanKurangSukaLainnya] = useState("");
-  const [kondisiHabis, setKondisiHabis] = useState<string | null>(null);
-  const [alasanTidakHabis, setAlasanTidakHabis] = useState<string[]>([]);
-  const [alasanTidakHabisLainnya, setAlasanTidakHabisLainnya] = useState("");
-  const [kondisiKemasan, setKondisiKemasan] = useState<string | null>(null);
-  const [perbaikanDiinginkan, setPerbaikanDiinginkan] = useState<string[]>([]);
-  const [catatanPerbaikan, setCatatanPerbaikan] = useState("");
-  const [step, setStep] = useState<Step>("form");
-  const [errorMsg, setErrorMsg] = useState("");
+  const [step, setStep] = useState<Step>("masuk");
+  const [nis, setNis] = useState("");
+  const [sesi, setSesi] = useState<Sesi | null>(null);
+  const [cara, setCara] = useState<CaraMengisi>("sendiri");
+  const [setujuPendamping, setSetujuPendamping] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [hasilGamifikasi, setHasilGamifikasi] = useState<GamifikasiData | null>(null);
+  const [apresiasi, setApresiasi] = useState(PESAN_APRESIASI[0]);
+  const [kategoriLaporan, setKategoriLaporan] = useState<string | null>(null);
+  const [uraian, setUraian] = useState("");
+  const [tiket, setTiket] = useState<{ nomorTiket: string; keDinas: boolean } | null>(null);
 
-  function toggle(list: string[], setList: (v: string[]) => void, value: string) {
-    setList(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+  async function muatSesi(nisDipakai = nis) {
+    setBusy(true);
+    setError("");
+    const res = await fetch(`/api/anak/sesi?nis=${encodeURIComponent(nisDipakai.trim())}`);
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "Gagal memuat, coba lagi ya.");
+      return false;
+    }
+    setSesi(data);
+    return true;
   }
 
-  const bisaKirim = nisNisn.trim().length > 0 && penilaian !== null && kondisiHabis !== null && kondisiKemasan !== null;
+  async function masuk() {
+    if (await muatSesi()) setStep("beranda");
+  }
 
-  function ambilLokasiLaluKirim() {
-    setStep("submitting");
-    setErrorMsg("");
+  function keluar() {
+    setNis("");
+    setSesi(null);
+    setCara("sendiri");
+    setSetujuPendamping(false);
+    setHasilGamifikasi(null);
+    setKategoriLaporan(null);
+    setUraian("");
+    setTiket(null);
+    setError("");
+    setStep("masuk");
+  }
 
-    const kirim = (lat: number | null, lng: number | null) => {
+  function kirimPenilaian(jawaban: JawabanForm) {
+    setBusy(true);
+    setError("");
+    const kirim = (lat: number | null, lng: number | null) =>
       fetch("/api/anak/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nisNisn: nisNisn.trim(),
-          penilaian,
-          alasanSuka,
-          alasanKurangSuka,
-          alasanKurangSukaLainnya: alasanKurangSukaLainnya.trim() || undefined,
-          kondisiHabis,
-          alasanTidakHabis,
-          alasanTidakHabisLainnya: alasanTidakHabisLainnya.trim() || undefined,
-          kondisiKemasan,
-          perbaikanDiinginkan,
-          catatanPerbaikan: catatanPerbaikan.trim() || undefined,
-          lat,
-          lng,
-        }),
+        body: JSON.stringify({ nisNisn: nis.trim(), caraMengisi: cara, ...jawaban, lat, lng }),
       })
         .then(async (res) => {
           const data = await res.json().catch(() => ({}));
-          if (res.ok) {
-            setStep("sukses");
-          } else {
-            setErrorMsg(data.error || "Gagal mengirim, coba lagi ya.");
-            setStep("error");
+          setBusy(false);
+          if (!res.ok) {
+            setError(data.error || "Gagal mengirim, coba lagi ya.");
+            return;
           }
+          setHasilGamifikasi(data.gamifikasi ?? null);
+          setApresiasi(PESAN_APRESIASI[Math.floor(Math.random() * PESAN_APRESIASI.length)]);
+          setStep("sukses");
+          muatSesi();
         })
         .catch(() => {
-          setErrorMsg("Gagal mengirim, coba lagi ya.");
-          setStep("error");
+          setBusy(false);
+          setError("Gagal mengirim, coba lagi ya.");
         });
-    };
-
     if (!navigator.geolocation) {
       kirim(null, null);
       return;
@@ -253,38 +151,148 @@ export function SuaraAnakForm() {
     );
   }
 
-  function resetForm() {
-    setNisNisn("");
-    setPenilaian(null);
-    setAlasanSuka([]);
-    setAlasanKurangSuka([]);
-    setAlasanKurangSukaLainnya("");
-    setKondisiHabis(null);
-    setAlasanTidakHabis([]);
-    setAlasanTidakHabisLainnya("");
-    setKondisiKemasan(null);
-    setPerbaikanDiinginkan([]);
-    setCatatanPerbaikan("");
-    setStep("form");
-    setErrorMsg("");
+  async function kirimLaporan() {
+    if (!kategoriLaporan) return;
+    setBusy(true);
+    setError("");
+    const res = await fetch("/api/anak/laporan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nisNisn: nis.trim(), kategori: kategoriLaporan, uraian: uraian.trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(data.error || "Gagal mengirim, coba lagi ya.");
+      return;
+    }
+    setTiket({ nomorTiket: data.nomorTiket, keDinas: data.keDinas });
+    setStep("laporanSukses");
   }
 
-  const terjawab = [nisNisn.trim().length > 0, penilaian !== null, kondisiHabis !== null, kondisiKemasan !== null].filter(
-    Boolean,
-  ).length;
+  const subjudul = sesi?.mode === "mingguan" ? "Ceritain pendapatmu soal makan minggu ini" : "Ceritain pendapatmu soal makan hari ini";
 
-  if (step === "sukses") {
+  // --- 1. Masuk dgn NIS/NISN -------------------------------------------------------------
+  if (step === "masuk" || !sesi) {
     return (
-      <PublicShell title="Suara Anak MBG" maxWidth="max-w-2xl">
+      <PublicShell title="Suara Anak MBG 🍽️" subtitle="Suaramu didengar pengelola makanan sekolahmu" maxWidth="max-w-2xl">
         <SectionCard>
-          <div className="flex flex-col items-center gap-3 py-6 text-center mbg-rise">
-            <div className="text-6xl" aria-hidden>
-              🎉
-            </div>
-            <Title2 as="h2">Makasih udah cerita!</Title2>
-            <Body1 className="text-fg3">Jawaban kamu udah terkirim.</Body1>
-            <Button appearance="primary" size="large" icon={<ArrowRepeatAllRegular />} onClick={resetForm}>
-              Isi lagi (buat teman lain)
+          <Body1 className="text-fg2">{INTRO_SUARA_ANAK}</Body1>
+          <Caption1 className="rounded-fluent-m bg-info-bg px-3 py-2 text-info">{INFO_JAWABAN_DILIHAT_ORTU}</Caption1>
+        </SectionCard>
+        <SectionCard>
+          <Field label={<Subtitle2>NIS / NISN kamu</Subtitle2>} required>
+            <Input
+              size="large"
+              inputMode="numeric"
+              value={nis}
+              onChange={(_, d) => setNis(d.value)}
+              onKeyDown={(e) => e.key === "Enter" && nis.trim() && masuk()}
+              placeholder="Contoh: 1234567890"
+              contentBefore={<PersonRegular />}
+            />
+          </Field>
+          {error && (
+            <MessageBar layout="multiline" intent="error">
+              <MessageBarBody>{error}</MessageBarBody>
+            </MessageBar>
+          )}
+          <Button
+            appearance="primary"
+            size="large"
+            disabled={!nis.trim() || busy}
+            onClick={masuk}
+            icon={busy ? <Spinner size="tiny" /> : <ArrowRightRegular />}
+            iconPosition="after"
+          >
+            Lanjut
+          </Button>
+        </SectionCard>
+      </PublicShell>
+    );
+  }
+
+  const header = (
+    <SectionCard>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col">
+          <Subtitle2>Halo, {sesi.siswa.sapaan}! 👋</Subtitle2>
+          <Caption1 className="text-fg3">
+            {sesi.siswa.kelas ? `${sesi.siswa.kelas} · ` : ""}
+            {sesi.sekolah.namaSekolah}
+          </Caption1>
+        </div>
+        <Button appearance="subtle" size="small" onClick={keluar}>
+          Bukan kamu? Ganti NIS
+        </Button>
+      </div>
+    </SectionCard>
+  );
+
+  // --- 2. Beranda anak ------------------------------------------------------------------
+  if (step === "beranda") {
+    return (
+      <PublicShell title="Suara Anak MBG 🍽️" subtitle={subjudul} maxWidth="max-w-2xl">
+        {header}
+        <SectionCard>
+          {sesi.sudahMengisi ? (
+            <MessageBar layout="multiline" intent="success">
+              <MessageBarBody>
+                Kamu sudah bersuara {sesi.mode === "mingguan" ? "minggu ini" : "untuk menu ini"}. Makasih! Kalau ada masalah
+                (rambut, ulat, basi, sakit), kamu tetap bisa melapor kapan saja.
+              </MessageBarBody>
+            </MessageBar>
+          ) : !sesi.adaYangDinilai ? (
+            <MessageBar layout="multiline" intent="info">
+              <MessageBarBody>Belum ada menu untuk dinilai. Kamu tetap bisa melaporkan masalah.</MessageBarBody>
+            </MessageBar>
+          ) : (
+            <Button appearance="primary" size="large" icon={<EditRegular />} onClick={() => setStep("cara")}>
+              {sesi.mode === "mingguan" ? "Nilai makanan minggu ini" : "Nilai makanan hari ini"}
+            </Button>
+          )}
+          <Button size="large" icon={<ChatWarningRegular />} onClick={() => setStep("laporan")}>
+            Laporkan masalah
+          </Button>
+        </SectionCard>
+        <KartuProgres g={sesi.gamifikasi} />
+        <KartuMenuAnak menu={sesi.menu} mode={sesi.mode} />
+        <KataKalian ringkasan={sesi.ringkasanSekolah} pengumuman={sesi.pengumuman} />
+        <PapanKelas papan={sesi.papanKelas} kelasKu={sesi.kelasKu} />
+      </PublicShell>
+    );
+  }
+
+  // --- 3. Siapa yg mengisi ---------------------------------------------------------------
+  if (step === "cara") {
+    const dibantu = cara !== "sendiri";
+    return (
+      <PublicShell title="Suara Anak MBG 🍽️" subtitle={subjudul} maxWidth="max-w-2xl">
+        {header}
+        <SectionCard title="Siapa yang mengisi?">
+          <TombolEmoji
+            opsi={OPSI_CARA_MENGISI_PUBLIK.map((o) => ({ value: o.value, label: `${o.emoji} ${o.label}` }))}
+            value={cara}
+            onChange={(v: CaraMengisi) => {
+              setCara(v);
+              setSetujuPendamping(false);
+            }}
+            label="Siapa yang mengisi"
+          />
+          <Caption1 className="text-fg3">{OPSI_CARA_MENGISI_PUBLIK.find((o) => o.value === cara)?.deskripsi}</Caption1>
+          {dibantu && <PanduanPendamping setuju={setujuPendamping} onSetuju={setSetujuPendamping} />}
+          <div className="flex justify-between gap-2">
+            <Button icon={<ArrowLeftRegular />} onClick={() => setStep("beranda")}>
+              Kembali
+            </Button>
+            <Button
+              appearance="primary"
+              icon={<ArrowRightRegular />}
+              iconPosition="after"
+              disabled={dibantu && !setujuPendamping}
+              onClick={() => setStep("penilaian")}
+            >
+              Mulai
             </Button>
           </div>
         </SectionCard>
@@ -292,119 +300,123 @@ export function SuaraAnakForm() {
     );
   }
 
-  return (
-    <PublicShell title="Suara Anak MBG 🍽️" subtitle="Ceritain pendapatmu soal makan hari ini" maxWidth="max-w-2xl">
-      <SectionCard>
-        <Body1 className="text-fg2">{INTRO_SUARA_ANAK}</Body1>
-        <Caption1 className="rounded-fluent-m bg-info-bg px-3 py-2 text-info">{INFO_JAWABAN_DILIHAT_ORTU}</Caption1>
-        <div className="sticky top-0 z-[1] -mx-1 flex flex-col gap-1 bg-bg1 px-1 py-2">
-          <div className="flex justify-between">
-            <Caption1 className="text-fg3">Pertanyaan wajib</Caption1>
-            <Caption1 className="tabular-nums text-fg3">{terjawab}/4</Caption1>
-          </div>
-          <ProgressBar value={terjawab / 4} thickness="large" color={terjawab === 4 ? "success" : "brand"} />
-        </div>
-      </SectionCard>
+  // --- 4. Penilaian ------------------------------------------------------------------------
+  if (step === "penilaian") {
+    return (
+      <PublicShell title="Suara Anak MBG 🍽️" subtitle={subjudul} maxWidth="max-w-2xl">
+        {header}
+        <SectionCard>
+          <PertanyaanSuaraAnak mode={sesi.mode} onKirim={kirimPenilaian} busy={busy} error={error} />
+          <Button appearance="subtle" icon={<ArrowLeftRegular />} onClick={() => setStep("beranda")}>
+            Batal
+          </Button>
+        </SectionCard>
+      </PublicShell>
+    );
+  }
 
-      <SectionCard>
-        <div className="flex flex-col gap-7">
-          <Field label={<Subtitle2>NIS / NISN kamu</Subtitle2>} required>
-            <Input
-              size="large"
-              inputMode="numeric"
-              value={nisNisn}
-              onChange={(_, d) => setNisNisn(d.value)}
-              placeholder="Contoh: 1234567890"
-              contentBefore={<PersonRegular />}
+  // --- 5. Laporan masalah ------------------------------------------------------------------
+  if (step === "laporan") {
+    return (
+      <PublicShell title="Laporkan masalah 🚨" subtitle="Ceritakan masalah pada makananmu" maxWidth="max-w-2xl">
+        {header}
+        <SectionCard>
+          <Caption1 className="text-fg2">
+            Laporanmu dikirim tanpa namamu ke pengelola makanan. Masalah serius seperti makanan basi, benda asing, atau sakit
+            setelah makan langsung diteruskan ke Dinas.
+          </Caption1>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {KATEGORI_LAPORAN_ANAK.map((k) => {
+              const on = kategoriLaporan === k.value;
+              return (
+                <button
+                  key={k.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setKategoriLaporan(k.value)}
+                  className={
+                    "flex cursor-pointer flex-col items-center gap-1 rounded-fluent-l border-2 p-3 text-center transition-colors " +
+                    (on ? "border-brand-stroke bg-brand-bg2" : "border-stroke2 bg-bg1 hover:bg-subtle-hover")
+                  }
+                >
+                  <span className="text-3xl" aria-hidden>
+                    {k.emoji}
+                  </span>
+                  <Caption1 className="font-semibold">{k.label}</Caption1>
+                </button>
+              );
+            })}
+          </div>
+          <Field label="Ceritakan apa yang terjadi" hint={`${uraian.length}/1000 karakter`}>
+            <Textarea
+              resize="vertical"
+              rows={4}
+              maxLength={1000}
+              value={uraian}
+              onChange={(_, d) => setUraian(d.value)}
+              placeholder="Contoh: ada rambut di sayur bayam hari ini"
             />
           </Field>
-
-          <Pertanyaan judul={PERTANYAAN_PENILAIAN}>
-            <TombolEmoji opsi={OPSI_PENILAIAN} value={penilaian} onChange={setPenilaian} label={PERTANYAAN_PENILAIAN} />
-          </Pertanyaan>
-
-          {tampilkanAlasanSuka(penilaian) && (
-            <Pertanyaan judul={PERTANYAAN_ALASAN_SUKA}>
-              <MultiSelectChips
-                opsi={OPSI_ALASAN_SUKA}
-                value={alasanSuka}
-                onToggle={(v) => toggle(alasanSuka, setAlasanSuka, v)}
-              />
-            </Pertanyaan>
-          )}
-
-          {tampilkanAlasanKurangSuka(penilaian) && (
-            <Pertanyaan judul={PERTANYAAN_ALASAN_KURANG_SUKA}>
-              <MultiSelectChips
-                opsi={OPSI_ALASAN_KURANG_SUKA}
-                value={alasanKurangSuka}
-                onToggle={(v) => toggle(alasanKurangSuka, setAlasanKurangSuka, v)}
-                teksLainnya={alasanKurangSukaLainnya}
-                onTeksLainnyaChange={setAlasanKurangSukaLainnya}
-              />
-            </Pertanyaan>
-          )}
-
-          <Pertanyaan judul={PERTANYAAN_KONDISI_HABIS}>
-            <TombolEmoji
-              opsi={OPSI_KONDISI_HABIS}
-              value={kondisiHabis}
-              onChange={setKondisiHabis}
-              label={PERTANYAAN_KONDISI_HABIS}
-            />
-          </Pertanyaan>
-
-          {tampilkanAlasanTidakHabis(kondisiHabis) && (
-            <Pertanyaan judul={PERTANYAAN_ALASAN_TIDAK_HABIS}>
-              <MultiSelectChips
-                opsi={OPSI_ALASAN_TIDAK_HABIS}
-                value={alasanTidakHabis}
-                onToggle={(v) => toggle(alasanTidakHabis, setAlasanTidakHabis, v)}
-                teksLainnya={alasanTidakHabisLainnya}
-                onTeksLainnyaChange={setAlasanTidakHabisLainnya}
-              />
-            </Pertanyaan>
-          )}
-
-          <Pertanyaan judul={PERTANYAAN_KONDISI_KEMASAN}>
-            <TombolEmoji
-              opsi={OPSI_KONDISI_KEMASAN}
-              value={kondisiKemasan}
-              onChange={setKondisiKemasan}
-              label={PERTANYAAN_KONDISI_KEMASAN}
-            />
-          </Pertanyaan>
-
-          <Pertanyaan judul={PERTANYAAN_PERBAIKAN}>
-            <MultiSelectChips
-              opsi={OPSI_PERBAIKAN}
-              value={perbaikanDiinginkan}
-              onToggle={(v) => toggle(perbaikanDiinginkan, setPerbaikanDiinginkan, v)}
-              teksLainnya={catatanPerbaikan}
-              onTeksLainnyaChange={setCatatanPerbaikan}
-            />
-          </Pertanyaan>
-
-          {errorMsg && (
+          {error && (
             <MessageBar layout="multiline" intent="error">
-              <MessageBarBody>{errorMsg}</MessageBarBody>
+              <MessageBarBody>{error}</MessageBarBody>
             </MessageBar>
           )}
+          <div className="flex justify-between gap-2">
+            <Button icon={<ArrowLeftRegular />} onClick={() => setStep("beranda")}>
+              Kembali
+            </Button>
+            <Button
+              appearance="primary"
+              disabled={!kategoriLaporan || uraian.trim().length < 3 || busy}
+              icon={busy ? <Spinner size="tiny" /> : <SendRegular />}
+              onClick={kirimLaporan}
+            >
+              Kirim laporan
+            </Button>
+          </div>
+        </SectionCard>
+      </PublicShell>
+    );
+  }
 
-          <Button
-            appearance="primary"
-            size="large"
-            disabled={!bisaKirim || step === "submitting"}
-            onClick={ambilLokasiLaluKirim}
-            icon={step === "submitting" ? <Spinner size="tiny" /> : <SendRegular />}
-          >
-            {step === "submitting" ? "Mengirim..." : "Kirim"}
-          </Button>
-          {!bisaKirim && (
-            <Caption1 className="-mt-5 text-center text-fg3">
-              Isi NIS/NISN dan jawab 3 pertanyaan bergambar dulu ya.
-            </Caption1>
+  // --- 6. Sukses -----------------------------------------------------------------------------
+  const naikLevel = hasilGamifikasi && hasilGamifikasi.jumlahIsi === hasilGamifikasi.min && hasilGamifikasi.level > 1;
+  return (
+    <PublicShell title="Suara Anak MBG" maxWidth="max-w-2xl">
+      <SectionCard>
+        <div className="flex flex-col items-center gap-3 py-6 text-center mbg-rise">
+          <div className="text-6xl" aria-hidden>
+            {step === "laporanSukses" ? "🛡️" : naikLevel ? hasilGamifikasi!.karakter : "🎉"}
+          </div>
+          {step === "laporanSukses" && tiket ? (
+            <>
+              <Title2 as="h2">Laporanmu sudah diterima!</Title2>
+              <Body1 className="text-fg2">
+                Nomor laporan: <b>{tiket.nomorTiket}</b>.{" "}
+                {tiket.keDinas ? "Laporan ini langsung diteruskan ke Dinas." : "Laporan ini diteruskan ke pengelola makanan."}{" "}
+                Terima kasih sudah berani melapor.
+              </Body1>
+            </>
+          ) : (
+            <>
+              <Title2 as="h2">{naikLevel ? `Naik level: ${hasilGamifikasi!.nama}!` : "Makasih udah cerita!"}</Title2>
+              <Body1 className="text-fg2">{apresiasi}</Body1>
+              {hasilGamifikasi && (
+                <Caption1 className="text-fg3">
+                  +10 poin · total {hasilGamifikasi.poin} poin · {hasilGamifikasi.karakter} {hasilGamifikasi.nama}
+                </Caption1>
+              )}
+            </>
           )}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button appearance="primary" size="large" icon={<HomeRegular />} onClick={() => setStep("beranda")}>
+              Kembali ke berandaku
+            </Button>
+            <Button size="large" icon={<ArrowRepeatAllRegular />} onClick={keluar}>
+              Selesai (buat teman lain)
+            </Button>
+          </div>
         </div>
       </SectionCard>
     </PublicShell>

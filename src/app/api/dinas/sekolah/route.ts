@@ -26,6 +26,7 @@ export async function GET() {
       jadwalTerimaPagi: true,
       jadwalTerimaSiang: true,
       zonaWaktu: true,
+      modeSuaraAnak: true,
     },
   });
 

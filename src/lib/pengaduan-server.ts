@@ -5,7 +5,10 @@ import { prisma } from "@/lib/prisma";
 // dianggap kiriman ulang (dobel klik / kirim ulang krn sinyal).
 const JEDA_MENIT = 10;
 
-export async function cariPengaduanDobel(pelapor: { orangtuaId?: string; sekolahId?: string }, isi: string) {
+export async function cariPengaduanDobel(
+  pelapor: { orangtuaId?: string; sekolahId?: string; siswaId?: string; dariSiswa?: boolean },
+  isi: string
+) {
   return prisma.pengaduan.findFirst({
     where: {
       ...pelapor,
