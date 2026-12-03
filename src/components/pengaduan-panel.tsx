@@ -32,6 +32,8 @@ import {
 } from "@/lib/pengaduan";
 
 type PengaduanItem = {
+  // UT Des 2026 (Tema C): laporan langsung dari anak via halaman Suara Anak.
+  dariSiswa?: boolean;
   id: string;
   nomor?: number;
   isi: string;
@@ -229,7 +231,7 @@ export function PengaduanPanel({
                   <div className="flex min-w-0 flex-1 flex-col">
                     {showSubmitter && (
                       <Caption1 className="font-semibold text-fg2">
-                        {p.sekolah?.namaSekolah ?? p.orangtua?.nama ?? "?"}
+                        {p.dariSiswa ? "Siswa (anonim)" : (p.sekolah?.namaSekolah ?? p.orangtua?.nama ?? "?")}
                       </Caption1>
                     )}
                     <Caption1 className="text-fg3">{meta.join(" · ")}</Caption1>

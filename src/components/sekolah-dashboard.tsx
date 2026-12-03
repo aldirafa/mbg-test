@@ -8,6 +8,7 @@ import {
   CheckmarkCircleRegular,
   ClipboardTaskListLtrRegular,
   ClockRegular,
+  EmojiRegular,
   ErrorCircleRegular,
   FoodRegular,
   PersonCircleRegular,
@@ -24,11 +25,12 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KamusStatus } from "@/components/ui/status-chip";
 import { KartuDistribusi, type DistribusiSekolah, type JadwalSekolah } from "@/components/sekolah/kartu-distribusi";
+import { SuaraAnakSekolah } from "@/components/sekolah/suara-anak-sekolah";
 import { AnakTidakIkutCard, RegistrasiSekolahCard, type ProfilSekolahData } from "@/components/sekolah/profil-sekolah";
 import { infoStatus } from "@/lib/status";
 import type { JenjangBgn } from "@/lib/bgn";
 
-type TabValue = "harian" | "refleksi" | "profil" | "pengaduan";
+type TabValue = "harian" | "refleksi" | "suara" | "profil" | "pengaduan";
 type Filter = "menunggu" | "bermasalah" | "diterima";
 
 // Portal Sekolah -- UT Des 2026 (pakar): menu dipisah jadi MODUL sesuai frekuensi & tujuan
@@ -104,6 +106,9 @@ export function SekolahDashboard() {
               {refleksiBelum && <PresenceBadge status="away" size="extra-small" aria-label="Belum diisi minggu ini" />}
             </span>
           </Tab>
+          <Tab value="suara" icon={<EmojiRegular />}>
+            Suara Anak
+          </Tab>
           <Tab value="profil" icon={<PersonCircleRegular />}>
             <span className="inline-flex items-center gap-1.5">
               Profil Sekolah
@@ -168,6 +173,8 @@ export function SekolahDashboard() {
           <SekolahRefleksiMingguanForm />
         </div>
       )}
+
+      {tab === "suara" && <SuaraAnakSekolah />}
 
       {tab === "profil" && (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">

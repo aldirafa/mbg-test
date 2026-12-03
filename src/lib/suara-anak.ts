@@ -134,3 +134,82 @@ export const OPSI_PERBAIKAN: OpsiSuaraAnak[] = [
   { value: "sudah_cukup_baik", label: "👍 Sudah cukup baik" },
   { value: "lainnya", label: "💬 Lainnya", butuhTeksLainnya: true },
 ];
+
+// =====================================================================================
+// UT Des 2026 -- Tema C. Semua teks di bawah ini BUKAN verbatim tim (teks verbatim di
+// atas tetap utuh) -- draf developer, lihat docs/pertanyaan-tim-tema-c.md.
+// =====================================================================================
+
+// Petunjuk netral pertanyaan terbuka (pakar: "perjelas aspek yang ingin digali ... pastikan
+// contoh tidak mengarahkan anak pada jawaban tertentu").
+export const PETUNJUK_PERBAIKAN = "Boleh tentang rasa, jenis menu, jumlah porsi, atau variasi makanan.";
+
+// Versi mingguan dari pertanyaan yg sama (mode mingguan: menilai menu sepekan).
+export const TEKS_MINGGUAN: Record<string, string> = {
+  [PERTANYAAN_PENILAIAN]: "Minggu ini kamu suka makanannya?",
+  [PERTANYAAN_KONDISI_HABIS]: "Minggu ini makanannya biasanya kamu habiskan?",
+  [PERTANYAAN_KONDISI_KEMASAN]: "Minggu ini bagaimana kondisi makanan saat kamu menerimanya?",
+  [PERTANYAAN_PERBAIKAN]: "Kalau boleh mengubah satu hal dari makanan minggu ini, kamu ingin apa?",
+};
+
+export function teksPertanyaan(teks: string, mode: "harian" | "mingguan") {
+  return mode === "mingguan" ? (TEKS_MINGGUAN[teks] ?? teks) : teks;
+}
+
+// Batas panjang teks "Lainnya" (anak minta ruang uraian lebih panjang).
+export const MAKS_TEKS_LAINNYA = 500;
+
+// --- Cara mengisi & pendampingan -------------------------------------------------------
+export type CaraMengisi = "sendiri" | "dibantu_guru" | "dibantu_ortu" | "luring_sekolah";
+
+export const LABEL_CARA_MENGISI: Record<CaraMengisi, string> = {
+  sendiri: "Diisi sendiri",
+  dibantu_guru: "Dibantu guru",
+  dibantu_ortu: "Dibantu orang tua",
+  luring_sekolah: "Dicatat sekolah (luring)",
+};
+
+export const OPSI_CARA_MENGISI_PUBLIK: { value: CaraMengisi; emoji: string; label: string; deskripsi: string }[] = [
+  { value: "sendiri", emoji: "🙋", label: "Aku isi sendiri", deskripsi: "Kamu baca & jawab sendiri" },
+  { value: "dibantu_guru", emoji: "🧑‍🏫", label: "Dibantu guru", deskripsi: "Guru membacakan, kamu yang menjawab" },
+  { value: "dibantu_ortu", emoji: "👪", label: "Dibantu orang tua", deskripsi: "Orang tua membacakan, kamu yang menjawab" },
+];
+
+// Panduan pendamping (pakar: "pendamping membacakan/mengetik jawaban tanpa menggantikan
+// pendapat anak ... tidak mengarahkan pilihan").
+export const PANDUAN_PENDAMPING: string[] = [
+  "Bacakan pertanyaan dan pilihan jawaban apa adanya.",
+  "Biarkan anak memilih sendiri. Jangan menyarankan atau mengoreksi jawabannya.",
+  "Kalau anak tidak tahu atau tidak mau menjawab, tidak apa-apa. Jangan dipaksa.",
+  "Tulis kritik anak apa adanya, termasuk yang kurang enak didengar.",
+  "Jawaban yang dibantu ditandai dan dihitung terpisah dari jawaban yang diisi sendiri.",
+];
+
+export const PERNYATAAN_PENDAMPING =
+  "Saya hanya membacakan/membantu mengetik, dan jawaban berasal dari anak tanpa saya arahkan.";
+
+// --- Laporan masalah dari anak (jalur insidental, terpisah dari penilaian rutin) ------
+// Dipetakan ke kategori & jenis pengaduan yg sama (src/lib/pengaduan.ts): masalah keamanan
+// pangan -> insiden (ke Dinas), lainnya -> keluhan (ke SPPG).
+export const KATEGORI_LAPORAN_ANAK: {
+  value: string;
+  emoji: string;
+  label: string;
+  kategoriPengaduan: string;
+  jenis: "keluhan" | "insiden";
+}[] = [
+  { value: "rambut_benda_asing", emoji: "🪮", label: "Ada rambut / benda asing", kategoriPengaduan: "benda_asing", jenis: "insiden" },
+  { value: "ulat_serangga", emoji: "🐛", label: "Ada ulat / serangga", kategoriPengaduan: "benda_asing", jenis: "insiden" },
+  { value: "basi_bau", emoji: "🤢", label: "Basi / bau tidak enak", kategoriPengaduan: "kesegaran", jenis: "insiden" },
+  { value: "sakit", emoji: "🤒", label: "Aku/teman sakit setelah makan", kategoriPengaduan: "gangguan_kesehatan", jenis: "insiden" },
+  { value: "kemasan_kotor", emoji: "📦", label: "Wadah kotor / rusak", kategoriPengaduan: "kebersihan", jenis: "keluhan" },
+  { value: "porsi_kurang", emoji: "🍚", label: "Porsi kurang / tidak kebagian", kategoriPengaduan: "porsi", jenis: "keluhan" },
+  { value: "lainnya", emoji: "💬", label: "Masalah lain", kategoriPengaduan: "lainnya", jenis: "keluhan" },
+];
+
+// --- Apresiasi setelah kirim (pakar: "akui partisipasi, jangan janji usul pasti dipakai")
+export const PESAN_APRESIASI = [
+  "Makasih udah jujur! Pendapatmu dibaca pengelola makanan.",
+  "Keren! Suaramu ikut membantu makanan di sekolahmu jadi lebih baik.",
+  "Terima kasih sudah berbagi. Setiap jawaban penting, termasuk kritik.",
+];

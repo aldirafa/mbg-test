@@ -20,6 +20,8 @@ const bodySchema = z
     jadwalTerimaPagi: jamSchema.optional(),
     jadwalTerimaSiang: jamSchema.optional(),
     zonaWaktu: z.enum(["WIB", "WITA", "WIT"]).optional(),
+    // UT Des 2026 (Tema C): Suara Anak diisi harian atau mingguan per sekolah.
+    modeSuaraAnak: z.enum(["harian", "mingguan"]).optional(),
   })
   .refine(
     (b) => !b.jenjangTerdaftar || !b.jenjangUtama || b.jenjangTerdaftar.includes(b.jenjangUtama),
@@ -56,6 +58,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       ...(b.jadwalTerimaPagi !== undefined ? { jadwalTerimaPagi: b.jadwalTerimaPagi } : {}),
       ...(b.jadwalTerimaSiang !== undefined ? { jadwalTerimaSiang: b.jadwalTerimaSiang } : {}),
       ...(b.zonaWaktu ? { zonaWaktu: b.zonaWaktu } : {}),
+      ...(b.modeSuaraAnak ? { modeSuaraAnak: b.modeSuaraAnak } : {}),
     },
   });
   return NextResponse.json({ sekolah: updated });

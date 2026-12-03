@@ -18,9 +18,11 @@ type SekolahRow = {
   jadwalTerimaPagi: string | null;
   jadwalTerimaSiang: string | null;
   zonaWaktu: string;
+  modeSuaraAnak: ModeSuara;
 };
 
-type Draft = { terdaftar: Jenjang[]; utama: Jenjang; pagi: string; siang: string; zona: Tz };
+type ModeSuara = "harian" | "mingguan";
+type Draft = { terdaftar: Jenjang[]; utama: Jenjang; pagi: string; siang: string; zona: Tz; mode: ModeSuara };
 
 function draftDari(s: SekolahRow): Draft {
   const terdaftar = SEMUA_JENJANG.filter((j) => j === s.jenjang || s.jenjangList.includes(j));
@@ -30,6 +32,7 @@ function draftDari(s: SekolahRow): Draft {
     pagi: s.jadwalTerimaPagi ?? "",
     siang: s.jadwalTerimaSiang ?? "",
     zona: (["WIB", "WITA", "WIT"].includes(s.zonaWaktu) ? s.zonaWaktu : "WIB") as Tz,
+    mode: s.modeSuaraAnak,
   };
 }
 
@@ -58,6 +61,7 @@ function BarisSekolah({ s }: { s: SekolahRow }) {
         jadwalTerimaPagi: draft.pagi,
         jadwalTerimaSiang: draft.siang,
         zonaWaktu: draft.zona,
+        modeSuaraAnak: draft.mode,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -112,6 +116,15 @@ function BarisSekolah({ s }: { s: SekolahRow }) {
           options={[...TZ_OPSI]}
         />
       </div>
+      <SegmentedRadioGroup<ModeSuara>
+        label="Mode Suara Anak"
+        value={draft.mode}
+        onChange={(v) => setDraft((d) => ({ ...d, mode: v }))}
+        options={[
+          { value: "harian", label: "Harian (tiap menu)" },
+          { value: "mingguan", label: "Mingguan (menu sepekan)" },
+        ]}
+      />
       <div className="flex items-center gap-2">
         <Button
           appearance="primary"
@@ -161,7 +174,7 @@ export function RegistrasiSekolahManager() {
   return (
     <CollapsibleCard
       title="Registrasi Sekolah"
-      description="Jenjang terdaftar & jadwal tiba makanan (dasar penilaian keterlambatan)"
+      description="Jenjang terdaftar, jadwal tiba makanan (dasar penilaian keterlambatan), & mode Suara Anak"
       icon={<BuildingRegular />}
     >
       <RegistrasiContent />

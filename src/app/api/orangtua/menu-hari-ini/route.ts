@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isoKeTanggalJam, TZ_TIMEZONE } from "@/lib/waktu";
+import { sudahMengisi, targetPenilaian } from "@/lib/suara-anak-server";
 
 // Beranda portal orang tua: per anak -> menu terbaru sekolahnya (item + gizi + foto),
 // konfirmasi orang tua, & status persetujuan. UT Des 2026: menu harian jadi info utama &
@@ -72,8 +73,18 @@ export async function GET() {
         ? isoKeTanggalJam(distribusi.waktuKirim.toISOString(), TZ_TIMEZONE.WIB).tanggal
         : null;
 
+      // UT Des 2026 (Tema C): status Suara Anak periode berjalan -> ortu bisa mengisi
+      // bersama anak dari portal (ditandai "dibantu orang tua").
+      const target = await targetPenilaian(siswa);
+      const suaraAnak = {
+        mode: target.mode,
+        adaYangDinilai: target.mode === "mingguan" || target.distribusi != null,
+        sudahMengisi: await sudahMengisi(siswa.id, target),
+      };
+
       return {
         siswa: { id: siswa.id, nama: siswa.nama, kelas: siswa.kelas },
+        suaraAnak,
         sekolah: { namaSekolah: siswa.sekolah.namaSekolah, jenjang: siswa.sekolah.jenjang },
         bersedia: siswa.persetujuanOrangtua?.bersedia ?? null,
         distribusi: distribusi ? { ...distribusi, hariIni: tanggalKirimWib === hariIniWib } : null,

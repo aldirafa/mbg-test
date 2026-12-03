@@ -715,3 +715,47 @@ serentak sekarang 409, bukan 500 (ketemu lewat uji beban).
 `KoreksiDistribusi` (+ enum `StatusKoreksi`), 2 nilai baru di `StatusPengaduan`, field baru di
 `Sekolah`, `MenuHarian`, `Distribusi`. SQL: `docs/migrasi/2026-12-tema-bf-sekolah.sql` (jalankan
 setelah migrasi Tema A).
+
+### Hasil Usability Testing Des 2026 -- Tema C: Suara Anak
+
+Default kebijakan & pertanyaan untuk tim: **`docs/pertanyaan-tim-tema-c.md`**.
+
+**Halaman `/suara-anak` jadi alur bertahap** (`suara-anak-form.tsx` + `src/components/suara-anak/`):
+NIS/NISN -> **beranda anak** (`GET /api/anak/sesi`: menu yg dinilai + foto + gizi ringkas, level &
+poin, papan partisipasi kelas, "Kata kalian & tindak lanjutnya") -> pilih **siapa yg mengisi**
+(sendiri / dibantu guru / dibantu orang tua, + panduan pendamping yg wajib dicentang) -> penilaian
+**ATAU "Laporkan masalah"** -> layar apresiasi + progres. Teks pertanyaan verbatim tim tetap; yg
+baru: petunjuk netral di pertanyaan terbuka, kolom "lainnya" jadi teks panjang (500 karakter), versi
+pertanyaan mingguan (`TEKS_MINGGUAN`).
+
+**Mode harian / mingguan per sekolah** (`Sekolah.modeSuaraAnak`, diatur Dinas di Registrasi
+Sekolah): harian = 1x per anak per menu; mingguan = 1x per anak per minggu (`FeedbackAnak.mode`,
+`periodeMulai`, `distribusiId` jadi nullable; constraint unik `[siswaId, periodeMulai]`). Entri
+mingguan gak ikut triangulasi per-distribusi, tapi masuk statistik & ringkasan.
+
+**Pendampingan & validitas:** `FeedbackAnak.caraMengisi` (sendiri / dibantu_guru / dibantu_ortu /
+luring_sekolah) + `dicatatOlehUserId`; ringkasan menampilkan "% diisi sendiri". Logika simpan
+dipakai bareng 3 jalur di `src/lib/suara-anak-server.ts`: publik, **portal ortu** ("Isi Suara Anak
+bersama anak", `POST /api/orangtua/suara-anak`), & **input luring sekolah** (`POST
+/api/sekolah/suara-anak/luring`). Lama pengisian dicatat (`durasiDetik`, target <= 5 menit).
+
+**Laporan masalah dari anak** (`POST /api/anak/laporan`): jalur insidental kapan saja, masuk ke
+sistem pengaduan yg sama (`Pengaduan.dariSiswa`, nomor tiket, PJ otomatis -- rambut/ulat/basi/sakit
+= insiden ke Dinas). Pelapor tampil "Siswa (anonim)", identitas cuma utk admin.
+
+**Penerima hasil:** tab **Suara Anak** di portal Sekolah (ringkasan agregat, partisipasi per
+kelas, QR + tautan utk ditempel di kelas, daftar siswa belum mengisi & input luring) dan SPPG
+(ringkasan per sekolah & per menu). SPPG menulis **pengumuman tindak lanjut**
+(`PengumumanTindakLanjut`) -> Dinas menyetujui (panel "Pengumuman Tindak Lanjut untuk Siswa") ->
+tampil di beranda anak. Semua ringkasan tanpa identitas & minimal 5 jawaban
+(`src/lib/suara-anak-agregat.ts`).
+
+**Gamifikasi penuh** (`src/lib/gamifikasi.ts`): poin dari PARTISIPASI saja (10/pengisian, kritik
+= poin sama), 5 level/karakter, papan antarkelas berdasarkan % partisipasi (tanpa nama/isi jawaban).
+
+Lain-lain: penjelasan penggunaan data di formulir persetujuan ortu menyebut Suara Anak sukarela &
+gak memengaruhi nilai; viewer Dinas menandai cara mengisi & mode, peringatan lokasi cuma utk
+pengisian lewat HP di sekolah. Dependency baru: `qrcode`.
+
+**Kolom & tabel Prisma baru -- WAJIB `npx prisma generate && npx prisma db push` lokal.** SQL:
+`docs/migrasi/2026-12-tema-c-suara-anak.sql` (jalankan setelah migrasi Tema A & B+F).

@@ -41,6 +41,7 @@ import { SppgProfilManager } from "@/components/sppg-profil-manager";
 import { PengaduanManager } from "@/components/pengaduan-manager";
 import { KamusStatus } from "@/components/ui/status-chip";
 import { KoreksiManager } from "@/components/dinas/koreksi-manager";
+import { PengumumanManager } from "@/components/dinas/pengumuman-manager";
 import { RegistrasiSekolahManager } from "@/components/dinas/registrasi-sekolah-manager";
 import { FeedbackAnakViewer } from "@/components/feedback-anak-viewer";
 import { DinasStatistik } from "@/components/dinas-statistik";
@@ -332,6 +333,7 @@ export function DinasDashboard() {
         <div className="flex flex-col gap-3">
           <PengaduanManager />
           <KoreksiManager />
+          <PengumumanManager />
           <FeedbackAnakViewer />
           <RegistrasiSekolahManager />
           <SekolahLokasiManager />

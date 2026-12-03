@@ -23,8 +23,8 @@ export async function GET() {
   const feedback = await prisma.feedbackAnak.findMany({
     orderBy: { createdAt: "desc" },
     include: {
-      distribusi: { include: { menu: true, sekolah: true } },
-      siswa: true,
+      distribusi: { include: { menu: true } },
+      siswa: { include: { sekolah: { select: { namaSekolah: true } } } },
     },
   });
 
@@ -44,8 +44,12 @@ export async function GET() {
     catatanPerbaikan: f.catatanPerbaikan,
     lokasiTerverifikasi: f.lokasiTerverifikasi,
     createdAt: f.createdAt,
-    sekolah: { namaSekolah: f.distribusi.sekolah.namaSekolah },
-    tanggal: f.distribusi.menu.tanggal,
+    sekolah: { namaSekolah: f.siswa.sekolah.namaSekolah },
+    // UT Des 2026 (Tema C): mode mingguan gak terikat 1 distribusi -> tanggal = awal minggu.
+    tanggal: f.distribusi?.menu.tanggal ?? f.periodeMulai ?? f.createdAt,
+    mode: f.mode,
+    caraMengisi: f.caraMengisi,
+    durasiDetik: f.durasiDetik,
     siswa: isAdmin ? { nama: f.siswa.nama, nisNisn: f.siswa.nisNisn } : undefined,
   }));
 

@@ -147,7 +147,9 @@ export async function GET(req: Request) {
 
   // --- 4. Data Anak (Suara Anak) ----------------------------------------------------
   const feedbackList = await prisma.feedbackAnak.findMany({
-    where: { distribusi: { sekolahId: { in: sekolahIds }, menu: { tanggal: { gte: periodeMulai, lt: periodeAkhir } } } },
+    // UT Des 2026 (Tema C): ikut entri mode mingguan (tanpa distribusi) -> discope lewat
+    // sekolah siswa & waktu isi.
+    where: { siswa: { sekolahId: { in: sekolahIds } }, createdAt: { gte: periodeMulai, lt: periodeAkhir } },
     select: { suka: true, habis: true, penilaian: true, kondisiHabis: true, alasanSuka: true, perbaikanDiinginkan: true },
   });
   const totalRespon = feedbackList.length;

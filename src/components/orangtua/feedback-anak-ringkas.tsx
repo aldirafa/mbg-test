@@ -14,6 +14,8 @@ import {
   OPSI_KONDISI_KEMASAN,
   OPSI_PENILAIAN,
   OPSI_PERBAIKAN,
+  LABEL_CARA_MENGISI,
+  type CaraMengisi,
   type OpsiSuaraAnak,
 } from "@/lib/suara-anak";
 
@@ -32,7 +34,11 @@ export type JawabanAnak = {
   kondisiKemasan: string | null;
   perbaikanDiinginkan: string[];
   catatanPerbaikan: string | null;
-  distribusi: { waktuKirim: string | null; menu: { items: { namaMenu: string }[] } };
+  caraMengisi: CaraMengisi;
+  mode: "harian" | "mingguan";
+  periodeMulai: string | null;
+  // Null utk mode mingguan (UT Des 2026, Tema C).
+  distribusi: { waktuKirim: string | null; menu: { items: { namaMenu: string }[] } } | null;
   klarifikasi: { id: string; isi: string; createdAt: string }[];
 };
 
@@ -83,7 +89,7 @@ function SatuJawaban({ j, onKlarifikasi }: { j: JawabanAnak; onKlarifikasi: () =
     .filter(Boolean)
     .join(", ");
   const perbaikan = [...labels(OPSI_PERBAIKAN, j.perbaikanDiinginkan), j.catatanPerbaikan].filter(Boolean).join(", ");
-  const menu = j.distribusi.menu.items.map((i) => i.namaMenu).join(", ");
+  const menu = j.distribusi?.menu.items.map((i) => i.namaMenu).join(", ") ?? "";
 
   async function kirim() {
     setBusy(true);
@@ -106,7 +112,11 @@ function SatuJawaban({ j, onKlarifikasi }: { j: JawabanAnak; onKlarifikasi: () =
   return (
     <li className="flex flex-col gap-1.5 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Text weight="semibold">{formatTanggalPendek(j.distribusi.waktuKirim ?? j.createdAt)}</Text>
+        <Text weight="semibold">
+          {j.mode === "mingguan" && j.periodeMulai
+            ? `Minggu ${formatTanggalPendek(j.periodeMulai)}`
+            : formatTanggalPendek(j.distribusi?.waktuKirim ?? j.createdAt)}
+        </Text>
         <span className="flex gap-1">
           <Badge appearance="tint" shape="rounded" color="brand">
             {penilaian}
@@ -117,6 +127,9 @@ function SatuJawaban({ j, onKlarifikasi }: { j: JawabanAnak; onKlarifikasi: () =
         </span>
       </div>
       {menu && <Caption1 className="text-fg3">Menu: {menu}</Caption1>}
+      {j.caraMengisi !== "sendiri" && (
+        <Caption1 className="text-fg3">Cara mengisi: {LABEL_CARA_MENGISI[j.caraMengisi]}</Caption1>
+      )}
       <BarisJawaban k="Yang disukai" v={labels(OPSI_ALASAN_SUKA, j.alasanSuka).join(", ") || null} />
       <BarisJawaban k="Yang kurang disukai" v={alasanKurang || null} />
       <BarisJawaban k="Alasan tidak habis" v={alasanSisa || null} />

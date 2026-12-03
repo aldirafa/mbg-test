@@ -20,5 +20,14 @@ export async function GET() {
   // UT Des 2026: insiden keamanan pangan yg belum selesai selalu di paling atas.
   const prioritas = (p: (typeof pengaduan)[number]) => (p.jenis === "insiden" && !STATUS_PENGADUAN_TERTUTUP.includes(p.status) ? 0 : 1);
   pengaduan.sort((a, b) => prioritas(a) - prioritas(b));
-  return NextResponse.json({ pengaduan });
+  // UT Des 2026 (Tema C): laporan langsung dari anak dianonimkan utk role dinas biasa
+  // (konsisten dgn aturan anonimisasi Suara Anak); admin tetap lihat identitas.
+  const isAdmin = session.user.role === "admin";
+  return NextResponse.json({
+    pengaduan: pengaduan.map((p) =>
+      p.dariSiswa && !isAdmin && p.siswa
+        ? { ...p, siswaId: null, siswa: { nama: "Siswa (anonim)", kelas: null, sekolah: p.siswa.sekolah } }
+        : p
+    ),
+  });
 }

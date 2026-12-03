@@ -36,6 +36,8 @@ import {
 } from "@/lib/pengaduan";
 
 type PengaduanItem = {
+  // UT Des 2026 (Tema C): laporan langsung dari anak via halaman Suara Anak.
+  dariSiswa?: boolean;
   id: string;
   nomor: number;
   isi: string;
@@ -96,7 +98,7 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Caption1 className="inline-flex flex-wrap items-center gap-1 text-fg3">
-          {p.sekolah?.namaSekolah ?? p.orangtua?.nama ?? "?"} <ArrowRightRegular /> {p.sppg?.namaSppg ?? "?"}
+          {p.dariSiswa ? "Siswa (anonim)" : (p.sekolah?.namaSekolah ?? p.orangtua?.nama ?? "?")} <ArrowRightRegular /> {p.sppg?.namaSppg ?? "?"}
         </Caption1>
         <span className="flex gap-1">
           {insiden && (
