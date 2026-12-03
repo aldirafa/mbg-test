@@ -38,6 +38,7 @@ export async function GET() {
             select: {
               tanggal: true,
               untukWaktu: true,
+              jenjang: true,
               nomorMenu: true,
               fotoUrl: true,
               deskripsi: true,

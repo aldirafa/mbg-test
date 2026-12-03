@@ -148,6 +148,17 @@ model Sekolah {
   kebutuhanKhususDiubahOleh String? @map("kebutuhan_khusus_diubah_oleh")
   // Teks bebas (bukan dropdown resmi) -- dipakai buat filter dashboard statistik Dinas.
   // Diisi manual sama Dinas/Admin lewat SekolahLokasiManager.
+  // UT Des 2026 (pakar): jenjang = data REGISTRASI yg diatur Dinas, bukan dipilih sekolah
+  // (rawan salah klik). `jenjang` di atas tetap jadi jenjang UTAMA (dipakai evaluasi gizi
+  // default); `jenjangList` = semua jenjang terdaftar (yayasan bisa >1). Kosong = cuma
+  // `jenjang`. Lihat jenjangTerdaftar() di src/lib/jenjang.ts.
+  jenjangList    Jenjang[] @default([]) @map("jenjang_list")
+  // Jadwal acuan jam makanan tiba di sekolah ("HH:MM", waktu lokal `zonaWaktu`), diatur
+  // Dinas. Dipakai menghitung keterlambatan (UT Des 2026: "klasifikasi terlambat dilakukan
+  // sistem berdasarkan jadwal"). Null = belum diatur -> fallback ke selisih kirim->terima.
+  jadwalTerimaPagi  String? @map("jadwal_terima_pagi")
+  jadwalTerimaSiang String? @map("jadwal_terima_siang")
+  zonaWaktu         String  @default("WIB") @map("zona_waktu")
   provinsi       String? @map("provinsi")
   kabupatenKota  String? @map("kabupaten_kota")
 
@@ -211,6 +222,9 @@ model MenuHarian {
   // assign SPPG<->sekolah msh prototype (skrg semua sekolah test dianggap dilayani
   // 1 SPPG yg sama) -- perlu didesain ulang bareng tim sblm rilis.
   untukWaktu    WaktuMakan? @map("untuk_waktu")
+  // Jenjang sasaran menu ini (UT Des 2026, sekolah multi-jenjang) -- dipilih SPPG dari
+  // jenjang TERDAFTAR sekolah tujuan. Null = pakai Sekolah.jenjang (menu lama/1 jenjang).
+  jenjang       Jenjang?
   porsiUmum     Int?     @map("porsi_umum")
   porsiKhusus   Int?     @map("porsi_khusus")
   // Geotag = bukti lokasi produksi/pengiriman (evidence), BUKAN gate akses
@@ -293,6 +307,11 @@ model Distribusi {
   // otomatis server-side saat konfirmasi dari selisih waktuKirim->waktuTerima. Dipakai
   // buat rekap statistik Dinas -- TERPISAH dari cek 4 jam checklist BGN di atas.
   ketepatanWaktu      KetepatanWaktu? @map("ketepatan_waktu")
+  // UT Des 2026: snapshot jadwal acuan saat konfirmasi (dari Sekolah.jadwalTerima*) &
+  // selisih menit tiba-vs-jadwal (negatif = lebih awal). Null kalau jadwal belum diatur --
+  // ketepatanWaktu lalu dihitung dari kirim->terima (perilaku lama).
+  jadwalTerima        DateTime?       @map("jadwal_terima")
+  terlambatMenit      Int?            @map("terlambat_menit")
   fotoTerimaUrl    String?           @map("foto_terima_url")
   // Geotag = bukti lokasi (evidence), BUKAN gate akses -- beda peran dgn feedback_anak (Fase 2)
   geotagTerimaLat  Float?            @map("geotag_terima_lat")
@@ -306,6 +325,7 @@ model Distribusi {
   sekolah            Sekolah              @relation(fields: [sekolahId], references: [id])
   konfirmasiOrangtua KonfirmasiOrangtua[]
   flagTriangulasi    FlagTriangulasi[]
+  koreksi            KoreksiDistribusi[]
   feedbackAnak       FeedbackAnak[]
   pengaduanList      Pengaduan[]
 
@@ -341,10 +361,15 @@ model FlagTriangulasi {
   @@map("flag_triangulasi")
 }
 
+// UT Des 2026 (kamus status lintas peran, src/lib/status.ts): + diverifikasi &
+// tidak_terbukti. Alur: diterima -> diverifikasi -> ditindaklanjuti -> selesai; dari
+// diterima/diverifikasi bisa ditutup sbg tidak_terbukti.
 enum StatusPengaduan {
   diterima
+  diverifikasi
   ditindaklanjuti
   selesai
+  tidak_terbukti
 }
 
 // UT Des 2026 (orang tua): bedakan masukan, keluhan mutu, & insiden keamanan pangan biar
@@ -594,4 +619,35 @@ model Notifikasi {
 
   @@index([userId, createdAt])
   @@map("notifikasi")
+}
+
+enum StatusKoreksi {
+  menunggu
+  disetujui
+  ditolak
+}
+
+// Koreksi data penerimaan yg sudah dikonfirmasi sekolah (UT Des 2026: "mekanisme
+// koreksi/konfirmasi dengan jejak audit: data awal, pihak yang mengajukan, alasan,
+// pihak yang memverifikasi, dan hasil akhir. Jangan menimpa data awal tanpa riwayat").
+// Sekolah mengajukan, Dinas/Admin memutuskan (keputusan user). dataLama & dataUsulan =
+// snapshot field yg dikoreksi (lihat FIELD_KOREKSI di src/lib/koreksi.ts). Record ini gak
+// pernah dihapus; maksimal 1 yg "menunggu" per distribusi (dicek di API).
+model KoreksiDistribusi {
+  id                   String        @id @default(cuid())
+  distribusiId         String        @map("distribusi_id")
+  diajukanOlehUserId   String        @map("diajukan_oleh_user_id")
+  alasan               String
+  dataLama             Json          @map("data_lama")
+  dataUsulan           Json          @map("data_usulan")
+  status               StatusKoreksi @default(menunggu)
+  diputuskanOlehUserId String?       @map("diputuskan_oleh_user_id")
+  catatanKeputusan     String?       @map("catatan_keputusan")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  diputuskanAt         DateTime?     @map("diputuskan_at")
+
+  distribusi Distribusi @relation(fields: [distribusiId], references: [id])
+
+  @@index([distribusiId, createdAt])
+  @@map("koreksi_distribusi")
 }

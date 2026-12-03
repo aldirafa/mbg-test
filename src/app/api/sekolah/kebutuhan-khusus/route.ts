@@ -9,8 +9,9 @@ const entriSchema = z.object({
   catatan: z.string().trim().max(500).optional(),
 });
 
+// UT Des 2026: jenjang sekarang data registrasi yg diatur Dinas (lihat
+// /api/dinas/sekolah/[id]/registrasi) -- field `jenjang` dari client diabaikan.
 const bodySchema = z.object({
-  jenjang: z.enum(["SD", "SMP", "SMA"]),
   disabilitasData: z.record(z.string(), entriSchema),
   alergiData: z.record(z.string(), entriSchema),
 });
@@ -71,7 +72,6 @@ export async function PATCH(req: Request) {
   const updated = await prisma.sekolah.update({
     where: { id: sekolah.id },
     data: {
-      jenjang: parsed.data.jenjang,
       disabilitasData: saring(parsed.data.disabilitasData, KODE_DISABILITAS),
       alergiData: saring(parsed.data.alergiData, KODE_ALERGI),
       kebutuhanKhususDiubahOleh: session.user.name ?? session.user.email ?? null,

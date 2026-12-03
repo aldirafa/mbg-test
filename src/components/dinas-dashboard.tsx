@@ -39,6 +39,9 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { SekolahLokasiManager } from "@/components/sekolah-lokasi-manager";
 import { SppgProfilManager } from "@/components/sppg-profil-manager";
 import { PengaduanManager } from "@/components/pengaduan-manager";
+import { KamusStatus } from "@/components/ui/status-chip";
+import { KoreksiManager } from "@/components/dinas/koreksi-manager";
+import { RegistrasiSekolahManager } from "@/components/dinas/registrasi-sekolah-manager";
 import { FeedbackAnakViewer } from "@/components/feedback-anak-viewer";
 import { DinasStatistik } from "@/components/dinas-statistik";
 import { SectionCard } from "@/components/ui/section-card";
@@ -245,6 +248,7 @@ export function DinasDashboard() {
                 <Tab value="selesai">Selesai</Tab>
               </TabList>
             </div>
+            <KamusStatus jenis="flag" />
             {loading && (
               <Skeleton aria-label="Memuat flag" className="flex flex-col gap-2">
                 {[0, 1, 2, 3].map((i) => (
@@ -327,7 +331,9 @@ export function DinasDashboard() {
       {tab === "kelola" && (
         <div className="flex flex-col gap-3">
           <PengaduanManager />
+          <KoreksiManager />
           <FeedbackAnakViewer />
+          <RegistrasiSekolahManager />
           <SekolahLokasiManager />
           <SppgProfilManager />
         </div>

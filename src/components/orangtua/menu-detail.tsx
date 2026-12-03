@@ -18,6 +18,8 @@ export type MenuItemOrtu = {
 
 export type MenuOrtu = {
   untukWaktu: "pagi" | "siang" | null;
+  // Jenjang sasaran menu (sekolah multi-jenjang); null = jenjang utama sekolah.
+  jenjang?: JenjangBgn | null;
   nomorMenu: number | null;
   fotoUrl: string | null;
   deskripsi: string | null;
@@ -64,7 +66,7 @@ export function MenuDetail({ menu, jenjang }: { menu: MenuOrtu; jenjang: Jenjang
       )}
       {menu.items.length > 0 ? (
         <>
-          <RingkasanGiziSiklus items={menu.items} jenjang={jenjang} untukWaktu={menu.untukWaktu ?? ""} />
+          <RingkasanGiziSiklus items={menu.items} jenjang={menu.jenjang ?? jenjang} untukWaktu={menu.untukWaktu ?? ""} />
           <Caption1 className="inline-flex items-start gap-1 text-fg3">
             <InfoRegular className="mt-0.5 shrink-0" />
             Nilai gizi diisi oleh SPPG dan belum diverifikasi ahli gizi.

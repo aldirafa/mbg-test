@@ -56,6 +56,8 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { PengaduanPanel } from "@/components/pengaduan-panel";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { SegmentedRadioGroup } from "@/components/ui/radio-group";
+import { StatusChip } from "@/components/ui/status-chip";
+import { infoStatus } from "@/lib/status";
 import { CreatableCombobox } from "@/components/ui/combobox";
 import { LabeledCheckbox } from "@/components/ui/checkbox";
 import { FileInput } from "@/components/ui/file-input";
@@ -114,6 +116,7 @@ type Menu = {
   porsiUmum: number | null;
   porsiKhusus: number | null;
   untukWaktu: "pagi" | "siang" | null;
+  jenjang: JenjangBgn | null;
   nomorMenu: number | null;
   items: MenuItemData[];
   distribusi: DistribusiData[];
@@ -139,13 +142,11 @@ type SekolahRingkas = {
   alergiData: DataKebutuhanKhusus | null;
   kebutuhanKhususDiubahOleh: string | null;
   rekapOrangtua: RekapOrangtua;
+  // UT Des 2026: jenjang terdaftar (diatur Dinas) & jumlah anak yg tidak ikut program.
+  jenjangTerdaftar: JenjangBgn[];
+  jumlahTidakIkut: number;
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  dikirim: "Dikirim",
-  diterima: "Diterima",
-  bermasalah: "Bermasalah",
-};
 
 const WAKTU_OPSI: SelectOption<"pagi" | "siang">[] = [
   { value: "pagi", label: "Makan Pagi" },
@@ -215,6 +216,8 @@ function itemFormDariData(items: MenuItemData[]): ItemForm[] {
 type MenuFormValue = {
   sekolahId: string;
   untukWaktu: "pagi" | "siang" | "";
+  // "" = jenjang utama sekolah (dipakai kalau sekolah cuma 1 jenjang).
+  jenjang: JenjangBgn | "";
   porsiUmum: string;
   porsiKhusus: string;
   nomorMenu: string;
@@ -230,6 +233,7 @@ function nilaiFormKosong(sekolahDefault = ""): MenuFormValue {
   return {
     sekolahId: sekolahDefault,
     untukWaktu: "",
+    jenjang: "",
     porsiUmum: "",
     porsiKhusus: "",
     nomorMenu: "",
@@ -247,6 +251,7 @@ function nilaiFormDariMenu(menu: Menu): MenuFormValue {
   return {
     sekolahId: d?.sekolah.id ?? "",
     untukWaktu: menu.untukWaktu ?? "",
+    jenjang: menu.jenjang ?? "",
     porsiUmum: menu.porsiUmum != null ? String(menu.porsiUmum) : "",
     porsiKhusus: menu.porsiKhusus != null ? String(menu.porsiKhusus) : "",
     nomorMenu: menu.nomorMenu != null ? String(menu.nomorMenu) : "",
@@ -262,6 +267,7 @@ function buildFormData(v: MenuFormValue): FormData {
   const fd = new FormData();
   fd.set("sekolahId", v.sekolahId);
   fd.set("untukWaktu", v.untukWaktu);
+  if (v.jenjang) fd.set("jenjang", v.jenjang);
   fd.set("porsiUmum", v.porsiUmum);
   fd.set("porsiKhusus", v.porsiKhusus);
   fd.set("nomorMenu", v.nomorMenu);
@@ -438,7 +444,7 @@ function MenuFormFields({
   const sekolahOpsi: SelectOption[] = sekolahList.map((s) => ({
     value: s.id,
     label: s.namaSekolah,
-    description: `Jenjang ${s.jenjang}`,
+    description: `Jenjang ${s.jenjangTerdaftar.join(", ")}`,
   }));
   const sekolahTerpilih = sekolahList.find((s) => s.id === value.sekolahId) ?? null;
 
@@ -452,7 +458,7 @@ function MenuFormFields({
         >
           <Select
             value={value.sekolahId || null}
-            onChange={(v) => onChange({ ...value, sekolahId: v })}
+            onChange={(v) => onChange({ ...value, sekolahId: v, jenjang: "" })}
             options={sekolahOpsi}
             placeholder={sekolahList.length ? "Pilih sekolah..." : "Belum ada sekolah terhubung"}
             disabled={sekolahList.length === 0}
@@ -479,6 +485,25 @@ function MenuFormFields({
             />
           </Field>
         </div>
+        {sekolahTerpilih && sekolahTerpilih.jenjangTerdaftar.length > 1 && (
+          <Field
+            label="Jenjang sasaran menu"
+            required
+            hint="Sekolah ini terdaftar untuk lebih dari satu jenjang (diatur Dinas). Pilihan menentukan standar evaluasi gizi."
+          >
+            <SegmentedRadioGroup<JenjangBgn>
+              value={(value.jenjang || sekolahTerpilih.jenjang) as JenjangBgn}
+              onChange={(v) => onChange({ ...value, jenjang: v })}
+              options={sekolahTerpilih.jenjangTerdaftar.map((j) => ({ value: j, label: j }))}
+            />
+          </Field>
+        )}
+        {sekolahTerpilih && sekolahTerpilih.jumlahTidakIkut > 0 && (
+          <Caption1 className="text-warning">
+            {sekolahTerpilih.jumlahTidakIkut} siswa di sekolah ini tercatat tidak ikut program (pilihan orang tua).
+            Sesuaikan jumlah porsi.
+          </Caption1>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Tanggal kirim" required>
             <Input
@@ -554,7 +579,11 @@ function MenuFormFields({
         <ItemEditor items={value.items} onChange={(items) => onChange({ ...value, items })} />
       </GrupForm>
 
-      <RingkasanGiziSiklus items={value.items} jenjang={sekolahTerpilih?.jenjang ?? null} untukWaktu={value.untukWaktu} />
+      <RingkasanGiziSiklus
+        items={value.items}
+        jenjang={value.jenjang || sekolahTerpilih?.jenjang || null}
+        untukWaktu={value.untukWaktu}
+      />
     </div>
   );
 }
@@ -710,9 +739,16 @@ function PanelKebutuhanKhusus({ sekolahList }: { sekolahList: SekolahRingkas[] }
               <Text weight="semibold" className="block! truncate">
                 {s.namaSekolah}
               </Text>
-              <Badge appearance="outline" color="informative" shape="rounded">
-                {s.jenjang}
-              </Badge>
+              <span className="flex shrink-0 gap-1">
+                {s.jumlahTidakIkut > 0 && (
+                  <Badge appearance="tint" color="warning" shape="rounded">
+                    {s.jumlahTidakIkut} tidak ikut
+                  </Badge>
+                )}
+                <Badge appearance="outline" color="informative" shape="rounded">
+                  {s.jenjangTerdaftar.join(", ")}
+                </Badge>
+              </span>
             </li>
           ))}
         </ul>
@@ -768,7 +804,7 @@ function GiziBlockLegacy({
 
 function RincianMenu({ menu }: { menu: Menu }) {
   const punyaItems = menu.items.length > 0;
-  const sekolahJenjang = menu.distribusi[0]?.sekolah.jenjang ?? null;
+  const sekolahJenjang = menu.jenjang ?? menu.distribusi[0]?.sekolah.jenjang ?? null;
 
   const adaGiziLegacyI =
     menu.energiKategoriI != null && menu.proteinKategoriI != null && menu.lemakKategoriI != null && menu.karbohidratKategoriI != null;
@@ -857,9 +893,7 @@ function RincianMenu({ menu }: { menu: Menu }) {
           <div key={d.id} className="flex flex-col gap-1 rounded-fluent-m border border-stroke2 p-3">
             <div className="flex items-center justify-between gap-2">
               <Text weight="semibold">{d.sekolah.namaSekolah}</Text>
-              <Badge appearance="tint" color={STATUS_COLOR[d.status] ?? "informative"} shape="rounded">
-                {STATUS_LABEL[d.status] ?? d.status}
-              </Badge>
+              <StatusChip jenis="distribusi" status={d.status} />
             </div>
             {(d.porsiDiterimaUmum != null || d.porsiDiterimaKhusus != null) && (
               <Caption1 className="text-fg2">
@@ -1126,7 +1160,7 @@ export function SppgDashboard() {
                         icon={<BuildingRegular />}
                         shape="rounded"
                       >
-                        {d.sekolah.namaSekolah}: {STATUS_LABEL[d.status] ?? d.status}
+                        {d.sekolah.namaSekolah}: {infoStatus("distribusi", d.status).label}
                       </Badge>
                     ))}
                   </div>

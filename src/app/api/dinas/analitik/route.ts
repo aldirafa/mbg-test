@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { STATUS_PENGADUAN_TERTUTUP } from "@/lib/status";
 import { KENDALA_ITEMS, PERSEPSI_ITEMS } from "@/lib/refleksi-mingguan";
 import { OPSI_ALASAN_SUKA, OPSI_PERBAIKAN } from "@/lib/suara-anak";
 import { TZ_TIMEZONE } from "@/lib/waktu";
@@ -73,7 +74,8 @@ export async function GET(req: Request) {
     where: {
       ...(provinsi ? { provinsi } : {}),
       ...(kabupatenKota ? { kabupatenKota } : {}),
-      ...(jenjang ? { jenjang } : {}),
+      // UT Des 2026: sekolah multi-jenjang -- cocok kalau jenjang utama ATAU terdaftar.
+      ...(jenjang ? { OR: [{ jenjang }, { jenjangList: { has: jenjang } }] } : {}),
     },
     select: { id: true },
   });
@@ -189,7 +191,8 @@ export async function GET(req: Request) {
   //                  udah "diterima"/"bermasalah", bukan cuma "dikirim" & didiemin).
   // - "kendala ditindaklanjuti" = FlagTriangulasi (masalah yg kedeteksi OTOMATIS oleh
   //                  sistem) yg statusnya udah bergerak dari "terbuka".
-  // - "laporan diselesaikan"    = Pengaduan (komplain yg diajukan MANUAL) yg udah "selesai".
+  // - "laporan diselesaikan"    = Pengaduan (komplain yg diajukan MANUAL) yg udah ditutup
+  //                               ("selesai" atau "tidak_terbukti", UT Des 2026).
   const sekolahTerpantau = new Set(distribusiList.map((d) => d.sekolahId));
   const sekolahLapor = new Set(distribusiList.filter((d) => d.status !== "dikirim").map((d) => d.sekolahId));
 
@@ -237,7 +240,11 @@ export async function GET(req: Request) {
       persenPelaporan: persen(sekolahLapor.size, totalSekolah),
       persenTerpantau: persen(sekolahTerpantau.size, totalSekolah),
       persenKendalaDitindaklanjuti: persen(flagList.filter((f) => f.status !== "terbuka").length, flagList.length),
-      persenLaporanDiselesaikan: persen(pengaduanList.filter((p) => p.status === "selesai").length, pengaduanList.length),
+      // UT Des 2026: "tidak terbukti" juga laporan yg sudah tuntas diperiksa & ditutup.
+      persenLaporanDiselesaikan: persen(
+        pengaduanList.filter((p) => STATUS_PENGADUAN_TERTUTUP.includes(p.status)).length,
+        pengaduanList.length
+      ),
     },
   });
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { jarakMeter, RADIUS_GEOFENCE_METER } from "@/lib/geo";
 import { checkTriangulasi } from "@/lib/triangulasi";
@@ -92,28 +93,41 @@ export async function POST(req: Request) {
     lokasiTerverifikasi = jarak <= RADIUS_GEOFENCE_METER;
   }
 
-  await prisma.feedbackAnak.create({
-    data: {
-      distribusiId: distribusi.id,
-      siswaId: siswa.id,
-      // LEGACY, dihitung otomatis dari field baru -- lihat komentar di schema.prisma.
-      suka: penilaian !== "tidak_suka",
-      habis: kondisiHabis === "habis",
-      penilaian,
-      alasanSuka,
-      alasanKurangSuka,
-      alasanKurangSukaLainnya: alasanKurangSukaLainnya || null,
-      kondisiHabis,
-      alasanTidakHabis,
-      alasanTidakHabisLainnya: alasanTidakHabisLainnya || null,
-      kondisiKemasan,
-      perbaikanDiinginkan,
-      catatanPerbaikan: catatanPerbaikan || null,
-      geotagLat: lat ?? null,
-      geotagLng: lng ?? null,
-      lokasiTerverifikasi,
-    },
-  });
+  // Cek `existing` di atas bisa kalah balapan kalau anak nekan kirim 2x / 2 perangkat
+  // bersamaan (ketemu lewat uji beban, UT Des 2026) -- constraint unik di DB jadi penjaga
+  // terakhir, dan pelanggarannya dijawab 409 yg sama, bukan error 500.
+  try {
+    await prisma.feedbackAnak.create({
+      data: {
+        distribusiId: distribusi.id,
+        siswaId: siswa.id,
+        // LEGACY, dihitung otomatis dari field baru -- lihat komentar di schema.prisma.
+        suka: penilaian !== "tidak_suka",
+        habis: kondisiHabis === "habis",
+        penilaian,
+        alasanSuka,
+        alasanKurangSuka,
+        alasanKurangSukaLainnya: alasanKurangSukaLainnya || null,
+        kondisiHabis,
+        alasanTidakHabis,
+        alasanTidakHabisLainnya: alasanTidakHabisLainnya || null,
+        kondisiKemasan,
+        perbaikanDiinginkan,
+        catatanPerbaikan: catatanPerbaikan || null,
+        geotagLat: lat ?? null,
+        geotagLng: lng ?? null,
+        lokasiTerverifikasi,
+      },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      return NextResponse.json(
+        { error: "Kamu udah ngisi feedback buat menu hari ini. Makasih ya!" },
+        { status: 409 }
+      );
+    }
+    throw e;
+  }
 
   await checkTriangulasi(distribusi.id);
 

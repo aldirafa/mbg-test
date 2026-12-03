@@ -47,6 +47,7 @@ export async function GET(req: Request) {
       menu: {
         select: {
           untukWaktu: true,
+          jenjang: true,
           nomorMenu: true,
           fotoUrl: true,
           deskripsi: true,
