@@ -12,8 +12,11 @@ export async function GET() {
 
   const sppgList = await prisma.sppg.findMany({
     orderBy: { namaSppg: "asc" },
-    select: { id: true, namaSppg: true, provinsi: true, kabupatenKota: true },
+    select: { id: true, namaSppg: true, provinsi: true, kabupatenKota: true, zonaWaktu: true, namaAhliGizi: true, pinAhliGiziHash: true },
   });
 
-  return NextResponse.json({ sppgList });
+  // Hash PIN jangan pernah keluar -- cukup penanda sudah/belum diatur.
+  return NextResponse.json({
+    sppgList: sppgList.map(({ pinAhliGiziHash, ...s }) => ({ ...s, pinDiatur: !!pinAhliGiziHash })),
+  });
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, SPPG_AMAN } from "@/lib/prisma";
 import { STATUS_PENGADUAN_TERTUTUP } from "@/lib/status";
 
 export async function GET() {
@@ -13,7 +13,7 @@ export async function GET() {
     include: {
       sekolah: true,
       orangtua: true,
-      sppg: true,
+      sppg: { select: SPPG_AMAN },
       siswa: { select: { nama: true, kelas: true, sekolah: { select: { namaSekolah: true } } } },
     },
   });

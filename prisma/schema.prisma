@@ -94,29 +94,40 @@ model User {
   role         Role
   createdAt    DateTime @default(now()) @map("created_at")
 
-  sppg      Sppg?
-  sekolah   Sekolah?
-  orangtua  Orangtua?
+  sppg       Sppg?
+  sekolah    Sekolah?
+  orangtua   Orangtua?
   notifikasi Notifikasi[]
 
   @@map("users")
 }
 
 model Sppg {
-  id          String   @id @default(cuid())
-  userId      String   @unique @map("user_id")
-  namaSppg    String   @map("nama_sppg")
-  alamat      String
-  kontak      String?
-  statusAktif Boolean  @default(true) @map("status_aktif")
+  id                String    @id @default(cuid())
+  userId            String    @unique @map("user_id")
+  namaSppg          String    @map("nama_sppg")
+  alamat            String
+  kontak            String?
+  statusAktif       Boolean   @default(true) @map("status_aktif")
   // Teks bebas (bukan dropdown resmi) -- dipakai buat filter dashboard statistik Dinas.
   // Diisi manual sama Dinas/Admin lewat SppgProfilManager.
-  provinsi       String? @map("provinsi")
-  kabupatenKota  String? @map("kabupaten_kota")
+  provinsi          String?   @map("provinsi")
+  kabupatenKota     String?   @map("kabupaten_kota")
+  // UT Des 2026 (Tema D): zona waktu SPPG diatur Dinas sesuai lokasi & dikunci di form
+  // SPPG (gak diinput manual tiap unggah menu).
+  zonaWaktu         String    @default("WIB") @map("zona_waktu")
+  // Ahli gizi internal SPPG (jawaban tim: 1 SPPG 1 akun, tanpa akun baru). Persetujuan
+  // bank menu dilakukan lewat "Mode Ahli Gizi" di akun SPPG yg dilindungi PIN terpisah.
+  namaAhliGizi      String?   @map("nama_ahli_gizi")
+  pinAhliGiziHash   String?   @map("pin_ahli_gizi_hash")
+  pinGagal          Int       @default(0) @map("pin_gagal")
+  pinTerkunciSampai DateTime? @map("pin_terkunci_sampai")
 
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   sekolahList Sekolah[]
   menuHarian  MenuHarian[]
+  bankMenu    BankMenu[]
+  rencanaMenu RencanaMenu[]
   ratings     Rating[]
   pengaduan   Pengaduan[]
   pengumuman  PengumumanTindakLanjut[]
@@ -125,53 +136,53 @@ model Sppg {
 }
 
 model Sekolah {
-  id           String @id @default(cuid())
-  userId       String @unique @map("user_id")
-  namaSekolah  String @map("nama_sekolah")
-  alamat       String
-  sppgId       String @map("sppg_id")
-  jumlahSiswa  Int?   @map("jumlah_siswa")
+  id                        String        @id @default(cuid())
+  userId                    String        @unique @map("user_id")
+  namaSekolah               String        @map("nama_sekolah")
+  alamat                    String
+  sppgId                    String        @map("sppg_id")
+  jumlahSiswa               Int?          @map("jumlah_siswa")
   // Jenjang pendidikan -- dipakai buat nentuin ambang batas evaluasi gizi BGN
   // (src/lib/bgn.ts). Default SMA krn baru itu yang datanya tersedia; jenjang lain
   // blm punya ambang batas resmi (lihat catatan di lib/bgn.ts & README).
-  jenjang      Jenjang @default(SMA)
+  jenjang                   Jenjang       @default(SMA)
   // Lokasi sekolah, dipakai sbg titik acuan geo-gate Child Voice Interface (Fase 2)
-  lat          Float?
-  lng          Float?
+  lat                       Float?
+  lng                       Float?
   // Data disabilitas (kategori A-E) & alergi/pantangan siswa, diisi sekolah.
   // Bentuk: { [kategori]: { count: number, catatan?: string } } -- lihat
   // src/lib/kebutuhan-khusus.ts buat daftar kategori & shape lengkapnya.
-  disabilitasData Json? @map("disabilitas_data")
-  alergiData      Json? @map("alergi_data")
+  disabilitasData           Json?         @map("disabilitas_data")
+  alergiData                Json?         @map("alergi_data")
   // Nama petugas (User.nama) yg terakhir menyimpan input manual disabilitasData/alergiData
   // di atas (UT Des 2026: "jika ada input oleh admin, catat sumber dan petugas"). Rekap
   // dari data orang tua (KebutuhanKhususSiswa) dihitung terpisah, gak ditulis ke sini.
-  kebutuhanKhususDiubahOleh String? @map("kebutuhan_khusus_diubah_oleh")
+  kebutuhanKhususDiubahOleh String?       @map("kebutuhan_khusus_diubah_oleh")
   // Teks bebas (bukan dropdown resmi) -- dipakai buat filter dashboard statistik Dinas.
   // Diisi manual sama Dinas/Admin lewat SekolahLokasiManager.
   // UT Des 2026 (pakar): jenjang = data REGISTRASI yg diatur Dinas, bukan dipilih sekolah
   // (rawan salah klik). `jenjang` di atas tetap jadi jenjang UTAMA (dipakai evaluasi gizi
   // default); `jenjangList` = semua jenjang terdaftar (yayasan bisa >1). Kosong = cuma
   // `jenjang`. Lihat jenjangTerdaftar() di src/lib/jenjang.ts.
-  jenjangList    Jenjang[] @default([]) @map("jenjang_list")
+  jenjangList               Jenjang[]     @default([]) @map("jenjang_list")
   // Jadwal acuan jam makanan tiba di sekolah ("HH:MM", waktu lokal `zonaWaktu`), diatur
   // Dinas. Dipakai menghitung keterlambatan (UT Des 2026: "klasifikasi terlambat dilakukan
   // sistem berdasarkan jadwal"). Null = belum diatur -> fallback ke selisih kirim->terima.
-  jadwalTerimaPagi  String? @map("jadwal_terima_pagi")
-  jadwalTerimaSiang String? @map("jadwal_terima_siang")
-  zonaWaktu         String  @default("WIB") @map("zona_waktu")
+  jadwalTerimaPagi          String?       @map("jadwal_terima_pagi")
+  jadwalTerimaSiang         String?       @map("jadwal_terima_siang")
+  zonaWaktu                 String        @default("WIB") @map("zona_waktu")
   // UT Des 2026 (Tema C): Suara Anak diisi harian (per menu) atau mingguan (menu sepekan,
   // 1x per anak per minggu). Diatur Dinas per sekolah, default harian.
-  modeSuaraAnak     ModeSuaraAnak @default(harian) @map("mode_suara_anak")
-  provinsi       String? @map("provinsi")
-  kabupatenKota  String? @map("kabupaten_kota")
+  modeSuaraAnak             ModeSuaraAnak @default(harian) @map("mode_suara_anak")
+  provinsi                  String?       @map("provinsi")
+  kabupatenKota             String?       @map("kabupaten_kota")
 
-  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sppg   Sppg      @relation(fields: [sppgId], references: [id])
-  siswa  Siswa[]
-  distribusi Distribusi[]
-  ratings       Rating[]
-  pengaduanList Pengaduan[]
+  user             User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sppg             Sppg                     @relation(fields: [sppgId], references: [id])
+  siswa            Siswa[]
+  distribusi       Distribusi[]
+  ratings          Rating[]
+  pengaduanList    Pengaduan[]
   refleksiMingguan RefleksiMingguan[]
   pengumuman       PengumumanTindakLanjut[]
 
@@ -185,10 +196,10 @@ model Orangtua {
   noWa       String? @map("no_wa")
   verifiedWa Boolean @default(false) @map("verified_wa")
 
-  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  siswa Siswa[]
-  ratings       Rating[]
-  pengaduanList Pengaduan[]
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  siswa               Siswa[]
+  ratings             Rating[]
+  pengaduanList       Pengaduan[]
   klarifikasiFeedback KlarifikasiFeedbackAnak[]
 
   @@map("orangtua")
@@ -202,8 +213,8 @@ model Siswa {
   kelas      String?
   orangtuaId String? @map("orangtua_id")
 
-  sekolah             Sekolah              @relation(fields: [sekolahId], references: [id])
-  orangtua            Orangtua?            @relation(fields: [orangtuaId], references: [id])
+  sekolah             Sekolah               @relation(fields: [sekolahId], references: [id])
+  orangtua            Orangtua?             @relation(fields: [orangtuaId], references: [id])
   konfirmasiOrangtua  KonfirmasiOrangtua[]
   feedbackAnak        FeedbackAnak[]
   persetujuanOrangtua PersetujuanOrangtua?
@@ -215,35 +226,35 @@ model Siswa {
 }
 
 model MenuHarian {
-  id            String   @id @default(cuid())
-  sppgId        String   @map("sppg_id")
-  tanggal       DateTime @db.Date
+  id             String      @id @default(cuid())
+  sppgId         String      @map("sppg_id")
+  tanggal        DateTime    @db.Date
   // LEGACY: dipakai sebelum model item-per-item (MenuItem) ada. Dibiarkan nullable
   // biar data lama masih bisa ditampilkan; record baru pakai relasi `items` di bawah.
-  deskripsi     String?
-  fotoUrl       String?  @map("foto_url")
+  deskripsi      String?
+  fotoUrl        String?     @map("foto_url")
   // Menu skrg ditarget ke SATU sekolah + SATU waktu makan per upload (lihat Distribusi
   // utk sekolah mana; ini nyimpen pagi/siang-nya). TODO produk final: mekanisme
   // assign SPPG<->sekolah msh prototype (skrg semua sekolah test dianggap dilayani
   // 1 SPPG yg sama) -- perlu didesain ulang bareng tim sblm rilis.
-  untukWaktu    WaktuMakan? @map("untuk_waktu")
+  untukWaktu     WaktuMakan? @map("untuk_waktu")
   // Jenjang sasaran menu ini (UT Des 2026, sekolah multi-jenjang) -- dipilih SPPG dari
   // jenjang TERDAFTAR sekolah tujuan. Null = pakai Sekolah.jenjang (menu lama/1 jenjang).
-  jenjang       Jenjang?
-  porsiUmum     Int?     @map("porsi_umum")
-  porsiKhusus   Int?     @map("porsi_khusus")
+  jenjang        Jenjang?
+  porsiUmum      Int?        @map("porsi_umum")
+  porsiKhusus    Int?        @map("porsi_khusus")
   // Geotag = bukti lokasi produksi/pengiriman (evidence), BUKAN gate akses
-  geotagKirimLat Float?  @map("geotag_kirim_lat")
-  geotagKirimLng Float?  @map("geotag_kirim_lng")
-  jumlahPorsi   Int      @map("jumlah_porsi")
+  geotagKirimLat Float?      @map("geotag_kirim_lat")
+  geotagKirimLng Float?      @map("geotag_kirim_lng")
+  jumlahPorsi    Int         @map("jumlah_porsi")
 
   // Nomor menu & siklus (mis. "Menu 8 Siklus 2") + nilai gizi per kategori usia, diminta
   // tim Prof Elly (Teh Lingga) supaya ikut ditampilkan di pesan siap-bagi ke sekolah.
   // WAJIB diisi di form upload SPPG (lihat zod schema di API route) -- tapi kolomnya
   // dibiarkan nullable di level DB, biar data menu lama (sebelum field ini ada) gak
   // rusak/perlu di-backfill paksa.
-  nomorMenu     Int?     @map("nomor_menu")
-  siklus        Int?
+  nomorMenu             Int?   @map("nomor_menu")
+  siklus                Int?
   // Kategori I = anak SD, Kategori II = SMP ke atas (Bagian 8 Dok Teknis/kesepakatan chat).
   energiKategoriI       Float? @map("energi_kategori_1")
   proteinKategoriI      Float? @map("protein_kategori_1")
@@ -254,9 +265,21 @@ model MenuHarian {
   lemakKategoriII       Float? @map("lemak_kategori_2")
   karbohidratKategoriII Float? @map("karbohidrat_kategori_2")
 
+  // UT Des 2026 (Tema D): menu harian (realisasi) dipilih dari bank menu & dibandingkan
+  // dgn rencana bulanan. Beda dari rencana = substitusi, wajib alasan, tampil ke ortu.
+  bankMenuId            String? @map("bank_menu_id")
+  rencanaMenuId         String? @map("rencana_menu_id")
+  substitusi            Boolean @default(false)
+  alasanSubstitusi      String? @map("alasan_substitusi")
+  catatanSubstitusi     String? @map("catatan_substitusi")
+  // true kalau menu ini berasal dari item bank menu berstatus disetujui ahli gizi.
+  terverifikasiAhliGizi Boolean @default(false) @map("terverifikasi_ahli_gizi")
+
   sppg        Sppg         @relation(fields: [sppgId], references: [id])
   distribusi  Distribusi[]
   items       MenuItem[]
+  bankMenu    BankMenu?    @relation(fields: [bankMenuId], references: [id], onDelete: SetNull)
+  rencanaMenu RencanaMenu? @relation(fields: [rencanaMenuId], references: [id], onDelete: SetNull)
 
   @@map("menu_harian")
 }
@@ -267,17 +290,17 @@ model MenuHarian {
 // legacy-only). Lihat src/lib/menu-item-opsi.ts utk daftar nama menu default &
 // kategori nutrisi yg di-highlight otomatis pas nama menu dipilih/diketik.
 model MenuItem {
-  id                 String   @id @default(cuid())
-  menuId             String   @map("menu_id")
+  id                 String      @id @default(cuid())
+  menuId             String      @map("menu_id")
   siklus             Int
-  namaMenu           String   @map("nama_menu")
+  namaMenu           String      @map("nama_menu")
   energi             Float
   karbohidrat        Float
   lemak              Float
-  proteinHewani      Float    @map("protein_hewani")
-  proteinNabati      Float    @map("protein_nabati")
-  pakaiPanganLokal   Boolean  @default(false) @map("pakai_pangan_lokal")
-  panganLokalRincian String?  @map("pangan_lokal_rincian")
+  proteinHewani      Float       @map("protein_hewani")
+  proteinNabati      Float       @map("protein_nabati")
+  pakaiPanganLokal   Boolean     @default(false) @map("pakai_pangan_lokal")
+  panganLokalRincian String?     @map("pangan_lokal_rincian")
   // Tag kategori "item ini sumber apa" (feedback user stlh revisi item-per-item) --
   // single-select, GANTIIN sistem highlight otomatis berdasarkan nama menu yg sempat
   // ada di UI (src/lib/menu-item-opsi.ts, udah dihapus). Nullable di DB (pola yg sama
@@ -291,40 +314,46 @@ model MenuItem {
 }
 
 model Distribusi {
-  id               String            @id @default(cuid())
-  menuId           String            @map("menu_id")
-  sekolahId        String            @map("sekolah_id")
-  status           StatusDistribusi  @default(dikirim)
-  waktuKirim       DateTime?         @map("waktu_kirim")
-  waktuTerima      DateTime?         @map("waktu_terima")
-  porsiDiterima    Int?              @map("porsi_diterima")
+  id                  String           @id @default(cuid())
+  menuId              String           @map("menu_id")
+  sekolahId           String           @map("sekolah_id")
+  status              StatusDistribusi @default(dikirim)
+  waktuKirim          DateTime?        @map("waktu_kirim")
+  waktuTerima         DateTime?        @map("waktu_terima")
+  porsiDiterima       Int?             @map("porsi_diterima")
   // Pecahan porsi diterima umum/khusus (revisi rapat tim) -- porsiDiterima di atas
   // dibiarkan sbg legacy/total, field baru ini yg dipakai form penerimaan baru.
-  porsiDiterimaUmum   Int?           @map("porsi_diterima_umum")
-  porsiDiterimaKhusus Int?           @map("porsi_diterima_khusus")
-  layakCount          Int?           @map("layak_count")
-  tidakLayakCount     Int?           @map("tidak_layak_count")
+  porsiDiterimaUmum   Int?             @map("porsi_diterima_umum")
+  porsiDiterimaKhusus Int?             @map("porsi_diterima_khusus")
+  layakCount          Int?             @map("layak_count")
+  tidakLayakCount     Int?             @map("tidak_layak_count")
   // Jawaban checklist pra-penerimaan BGN (9 poin, lihat src/lib/bgn-checklist.ts).
   // Bentuk: { [itemId]: boolean }. Kalau ada item wajib yg gagal, status otomatis
   // "bermasalah" & catatan diisi ringkasan item yg gagal (lihat API konfirmasi sekolah).
-  checklistBgn        Json?          @map("checklist_bgn")
+  checklistBgn        Json?            @map("checklist_bgn")
   // Klasifikasi ketepatan waktu (tepat_waktu/terlambat_ringan/terlambat_berat), dihitung
   // otomatis server-side saat konfirmasi dari selisih waktuKirim->waktuTerima. Dipakai
   // buat rekap statistik Dinas -- TERPISAH dari cek 4 jam checklist BGN di atas.
-  ketepatanWaktu      KetepatanWaktu? @map("ketepatan_waktu")
+  ketepatanWaktu      KetepatanWaktu?  @map("ketepatan_waktu")
   // UT Des 2026: snapshot jadwal acuan saat konfirmasi (dari Sekolah.jadwalTerima*) &
   // selisih menit tiba-vs-jadwal (negatif = lebih awal). Null kalau jadwal belum diatur --
   // ketepatanWaktu lalu dihitung dari kirim->terima (perilaku lama).
-  jadwalTerima        DateTime?       @map("jadwal_terima")
-  terlambatMenit      Int?            @map("terlambat_menit")
-  fotoTerimaUrl    String?           @map("foto_terima_url")
+  jadwalTerima        DateTime?        @map("jadwal_terima")
+  terlambatMenit      Int?             @map("terlambat_menit")
+  fotoTerimaUrl       String?          @map("foto_terima_url")
   // Geotag = bukti lokasi (evidence), BUKAN gate akses -- beda peran dgn feedback_anak (Fase 2)
-  geotagTerimaLat  Float?            @map("geotag_terima_lat")
-  geotagTerimaLng  Float?            @map("geotag_terima_lng")
+  geotagTerimaLat     Float?           @map("geotag_terima_lat")
+  geotagTerimaLng     Float?           @map("geotag_terima_lng")
   // Catatan singkat sekolah saat menandai status jadi bermasalah (mis. porsi kurang,
   // kualitas menurun). Komplain ringkas per-distribusi -- bukan sistem pengaduan trackable
   // penuh (itu entitas pengaduan, Fase 2, Bagian 6.5).
-  catatan          String?
+  catatan             String?
+  // UT Des 2026 (Tema D): tracking ala lacak paket -- tahapan diisi berurutan oleh SPPG
+  // (disiapkan, dikemas, berangkat) & sekolah (dibagikan ke anak). Lihat src/lib/tracking.ts.
+  disiapkanAt         DateTime?        @map("disiapkan_at")
+  dikemasAt           DateTime?        @map("dikemas_at")
+  berangkatAt         DateTime?        @map("berangkat_at")
+  dibagikanAt         DateTime?        @map("dibagikan_at")
 
   menu               MenuHarian           @relation(fields: [menuId], references: [id])
   sekolah            Sekolah              @relation(fields: [sekolahId], references: [id])
@@ -338,13 +367,13 @@ model Distribusi {
 }
 
 model KonfirmasiOrangtua {
-  id           String            @id @default(cuid())
-  distribusiId String            @map("distribusi_id")
-  siswaId      String            @map("siswa_id")
-  statusTerima StatusTerimaAnak  @map("status_terima")
+  id           String           @id @default(cuid())
+  distribusiId String           @map("distribusi_id")
+  siswaId      String           @map("siswa_id")
+  statusTerima StatusTerimaAnak @map("status_terima")
   catatan      String?
-  fotoUrl      String?           @map("foto_url")
-  createdAt    DateTime          @default(now()) @map("created_at")
+  fotoUrl      String?          @map("foto_url")
+  createdAt    DateTime         @default(now()) @map("created_at")
 
   distribusi Distribusi @relation(fields: [distribusiId], references: [id])
   siswa      Siswa      @relation(fields: [siswaId], references: [id])
@@ -354,12 +383,12 @@ model KonfirmasiOrangtua {
 
 // Dihasilkan oleh job triangulasi otomatis (bandingkan SPPG - Sekolah - Orangtua)
 model FlagTriangulasi {
-  id                  String     @id @default(cuid())
-  distribusiId        String     @map("distribusi_id")
-  jenisKetidaksesuaian String    @map("jenis_ketidaksesuaian")
-  detail              String
-  status              StatusFlag @default(terbuka)
-  createdAt           DateTime   @default(now()) @map("created_at")
+  id                   String     @id @default(cuid())
+  distribusiId         String     @map("distribusi_id")
+  jenisKetidaksesuaian String     @map("jenis_ketidaksesuaian")
+  detail               String
+  status               StatusFlag @default(terbuka)
+  createdAt            DateTime   @default(now()) @map("created_at")
 
   distribusi Distribusi @relation(fields: [distribusiId], references: [id])
 
@@ -396,55 +425,55 @@ enum PenanggungJawabPengaduan {
 // NIS/NISN siswa di balik satu entri feedback cuma ditampilkan ke role admin di dashboard
 // Dinas (bukan role dinas biasa), sesuai kesepakatan konsep -- lihat README.
 model FeedbackAnak {
-  id                  String   @id @default(cuid())
+  id                      String          @id @default(cuid())
   // Mode harian: distribusi (menu) yg dinilai. Mode mingguan (UT Des 2026, Tema C): null --
   // yg dinilai menu sepekan `periodeMulai`.
-  distribusiId        String?  @map("distribusi_id")
-  siswaId             String   @map("siswa_id")
+  distribusiId            String?         @map("distribusi_id")
+  siswaId                 String          @map("siswa_id")
   // LEGACY (binary) -- dipertahankan & dihitung OTOMATIS dari field baru di bawah saat
   // create (backward-compat sama src/lib/triangulasi.ts, gak diubah logicnya). Form baru
   // (revisi 20 Sep) gak lagi nanya langsung suka/habis sbg ya/tidak -- udah 3-pilihan
   // (lihat penilaian & kondisiHabis).
-  suka                Boolean
-  habis               Boolean
+  suka                    Boolean
+  habis                   Boolean
   // Revisi 20 Sep, src/lib/suara-anak.ts: penilaian & kondisi sekarang 3-pilihan (bukan
   // ya/tidak), plus follow-up alasan multi-select. Semua nullable-at-DB krn data lama
   // (sebelum revisi ini) cuma punya suka/habis boolean.
-  penilaian              PenilaianAnak?  @map("penilaian")
-  alasanSuka             String[]        @default([]) @map("alasan_suka")
-  alasanKurangSuka       String[]        @default([]) @map("alasan_kurang_suka")
-  alasanKurangSukaLainnya String?        @map("alasan_kurang_suka_lainnya")
-  kondisiHabis           KondisiHabis?   @map("kondisi_habis")
-  alasanTidakHabis       String[]        @default([]) @map("alasan_tidak_habis")
-  alasanTidakHabisLainnya String?        @map("alasan_tidak_habis_lainnya")
-  kondisiKemasan         KondisiKemasan? @map("kondisi_kemasan")
-  perbaikanDiinginkan    String[]        @default([]) @map("perbaikan_diinginkan")
+  penilaian               PenilaianAnak?  @map("penilaian")
+  alasanSuka              String[]        @default([]) @map("alasan_suka")
+  alasanKurangSuka        String[]        @default([]) @map("alasan_kurang_suka")
+  alasanKurangSukaLainnya String?         @map("alasan_kurang_suka_lainnya")
+  kondisiHabis            KondisiHabis?   @map("kondisi_habis")
+  alasanTidakHabis        String[]        @default([]) @map("alasan_tidak_habis")
+  alasanTidakHabisLainnya String?         @map("alasan_tidak_habis_lainnya")
+  kondisiKemasan          KondisiKemasan? @map("kondisi_kemasan")
+  perbaikanDiinginkan     String[]        @default([]) @map("perbaikan_diinginkan")
   // "Lainnya" versi pertanyaan penutup "kalau boleh ubah 1 hal..." -- reuse field lama
   // (dulu satu-satunya field catatan perbaikan, sekarang jadi teks "Lainnya" pelengkap
   // multi-select perbaikanDiinginkan di atas).
-  catatanPerbaikan    String?  @map("catatan_perbaikan")
-  geotagLat           Float?   @map("geotag_lat")
-  geotagLng           Float?   @map("geotag_lng")
+  catatanPerbaikan        String?         @map("catatan_perbaikan")
+  geotagLat               Float?          @map("geotag_lat")
+  geotagLng               Float?          @map("geotag_lng")
   // true = lokasi perangkat konsisten dgn radius 10m dari titik acuan sekolah saat submit.
   // false (GPS lemah/ditolak/di luar radius) -> tetap disimpan, ditandai buat ditinjau
   // manual, BUKAN ditolak otomatis (Bagian 3.3 Dok Teknis).
-  lokasiTerverifikasi Boolean  @default(false) @map("lokasi_terverifikasi")
-  createdAt           DateTime @default(now()) @map("created_at")
+  lokasiTerverifikasi     Boolean         @default(false) @map("lokasi_terverifikasi")
+  createdAt               DateTime        @default(now()) @map("created_at")
   // --- UT Des 2026 (Tema C) ---------------------------------------------------------
-  mode                ModeSuaraAnak @default(harian)
+  mode                    ModeSuaraAnak   @default(harian)
   // Mode mingguan: Senin (tanggal WIB) minggu yg dinilai. Null utk mode harian.
-  periodeMulai        DateTime?     @db.Date @map("periode_mulai")
+  periodeMulai            DateTime?       @map("periode_mulai") @db.Date
   // Siapa yg mengisi (pakar: bedakan suara langsung anak dari jawaban yg dibantu/proxy).
-  caraMengisi         CaraMengisi   @default(sendiri) @map("cara_mengisi")
+  caraMengisi             CaraMengisi     @default(sendiri) @map("cara_mengisi")
   // Akun yg mencatat kalau bukan anak sendiri (ortu via portal / sekolah input luring).
-  dicatatOlehUserId   String?       @map("dicatat_oleh_user_id")
+  dicatatOlehUserId       String?         @map("dicatat_oleh_user_id")
   // Lama pengisian (detik) -- target desain <= 5 menit (masukan anak), utk evaluasi.
-  durasiDetik         Int?          @map("durasi_detik")
+  durasiDetik             Int?            @map("durasi_detik")
 
   // Restrict (bukan default SetNull utk relasi opsional): menu yg sudah dinilai anak gak
   // boleh terhapus diam-diam & bikin jawaban anak kehilangan menunya (perilaku lama).
-  distribusi Distribusi? @relation(fields: [distribusiId], references: [id], onDelete: Restrict)
-  siswa      Siswa      @relation(fields: [siswaId], references: [id])
+  distribusi  Distribusi?               @relation(fields: [distribusiId], references: [id], onDelete: Restrict)
+  siswa       Siswa                     @relation(fields: [siswaId], references: [id])
   klarifikasi KlarifikasiFeedbackAnak[]
 
   // Satu anak cuma bisa ngisi sekali per distribusi (hari) -- inti dari "cegah submit dobel".
@@ -467,20 +496,20 @@ model FeedbackAnak {
 // lengkap yang diketik ulang (dianggap tanda tangan digital), bukan tanda tangan
 // gambar/canvas. Kalau ternyata maksudnya beda, gampang diganti.
 model PersetujuanOrangtua {
-  id                  String   @id @default(cuid())
-  siswaId             String   @unique @map("siswa_id")
-  noHpOrangTua        String   @map("no_hp_orang_tua")
-  bersedia            Boolean
-  alasanTidakBersedia String?  @map("alasan_tidak_bersedia")
+  id                   String   @id @default(cuid())
+  siswaId              String   @unique @map("siswa_id")
+  noHpOrangTua         String   @map("no_hp_orang_tua")
+  bersedia             Boolean
+  alasanTidakBersedia  String?  @map("alasan_tidak_bersedia")
   // LEGACY (sebelum UT Des 2026): alergi versi teks bebas. Form baru nyimpen alergi &
   // disabilitas terstruktur di KebutuhanKhususSiswa -- kolom ini dibiarkan nullable biar
   // record lama tetap kebaca.
   adaAlergi            Boolean? @map("ada_alergi")
-  jenisAlergi         String?  @map("jenis_alergi")
-  namaTandaTangan     String   @map("nama_tanda_tangan")
+  jenisAlergi          String?  @map("jenis_alergi")
+  namaTandaTangan      String   @map("nama_tanda_tangan")
   // Checkbox "sudah membaca penjelasan penggunaan data anak" (UT Des 2026, pakar).
   sudahMembacaInfoData Boolean  @default(false) @map("sudah_membaca_info_data")
-  createdAt           DateTime @default(now()) @map("created_at")
+  createdAt            DateTime @default(now()) @map("created_at")
   // Persetujuan bisa diubah kapan aja (bersedia <-> tidak bersedia); record ini selalu
   // keputusan TERBARU, jejak lengkapnya di RiwayatPersetujuan.
   updatedAt            DateTime @default(now()) @updatedAt @map("updated_at")
@@ -536,7 +565,7 @@ model KebutuhanKhususSiswa {
 model RefleksiMingguan {
   id                 String   @id @default(cuid())
   sekolahId          String   @map("sekolah_id")
-  periodeMulai       DateTime @db.Date @map("periode_mulai")
+  periodeMulai       DateTime @map("periode_mulai") @db.Date
   // Bentuk: { [itemId]: "sudah_diselesaikan" | "belum_diselesaikan" | "tidak" }
   kendalaJawaban     Json     @map("kendala_jawaban")
   kendalaLainnyaTeks String?  @map("kendala_lainnya_teks")
@@ -576,15 +605,15 @@ model Rating {
 // harus terikat 1 distribusi tertentu (distribusiId opsional), dan Dinas yang kelola
 // status-nya end-to-end (diterima -> ditindaklanjuti -> selesai).
 model Pengaduan {
-  id           String          @id @default(cuid())
-  sekolahId    String?         @map("sekolah_id")
-  orangtuaId   String?         @map("orangtua_id")
-  sppgId       String?         @map("sppg_id")
-  distribusiId String?         @map("distribusi_id")
-  isi          String
-  fotoUrl      String?         @map("foto_url")
-  status       StatusPengaduan @default(diterima)
-  createdAt    DateTime        @default(now()) @map("created_at")
+  id              String                    @id @default(cuid())
+  sekolahId       String?                   @map("sekolah_id")
+  orangtuaId      String?                   @map("orangtua_id")
+  sppgId          String?                   @map("sppg_id")
+  distribusiId    String?                   @map("distribusi_id")
+  isi             String
+  fotoUrl         String?                   @map("foto_url")
+  status          StatusPengaduan           @default(diterima)
+  createdAt       DateTime                  @default(now()) @map("created_at")
   // --- UT Des 2026 (orang tua): tiket, kategori, penanggung jawab, tanggapan ---------
   // Nomor tiket berurutan, ditampilkan sbg "PGD-000123" (formatNomorTiket di
   // src/lib/pengaduan.ts). Record lama otomatis kebagian nomor saat kolom ditambahkan.
@@ -699,20 +728,117 @@ enum StatusPengumuman {
 // SPPG menulis perbaikan yg dilakukan berdasarkan Suara Anak, Dinas menyetujui sebelum tampil
 // di halaman Suara Anak. sekolahId null = berlaku utk semua sekolah yg dilayani SPPG itu.
 model PengumumanTindakLanjut {
-  id                 String           @id @default(cuid())
-  sppgId             String           @map("sppg_id")
-  sekolahId          String?          @map("sekolah_id")
-  judul              String
-  isi                String
-  status             StatusPengumuman @default(menunggu)
-  catatanDinas       String?          @map("catatan_dinas")
-  diputuskanOlehUserId String?        @map("diputuskan_oleh_user_id")
-  createdAt          DateTime         @default(now()) @map("created_at")
-  diputuskanAt       DateTime?        @map("diputuskan_at")
+  id                   String           @id @default(cuid())
+  sppgId               String           @map("sppg_id")
+  sekolahId            String?          @map("sekolah_id")
+  judul                String
+  isi                  String
+  status               StatusPengumuman @default(menunggu)
+  catatanDinas         String?          @map("catatan_dinas")
+  diputuskanOlehUserId String?          @map("diputuskan_oleh_user_id")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  diputuskanAt         DateTime?        @map("diputuskan_at")
 
   sppg    Sppg     @relation(fields: [sppgId], references: [id])
   sekolah Sekolah? @relation(fields: [sekolahId], references: [id])
 
   @@index([sppgId, createdAt])
   @@map("pengumuman_tindak_lanjut")
+}
+
+// ===== Tema D (UT Des 2026): bank menu, verifikasi ahli gizi, rencana bulanan =====
+
+enum StatusBankMenu {
+  draft
+  menunggu_verifikasi
+  revisi
+  disetujui
+  ditolak
+}
+
+// Master menu milik SPPG (jawaban tim: tiap SPPG punya perencanaan sendiri). Item
+// disetujui SEKALI oleh ahli gizi; rencana bulanan cukup memilih item yg disetujui.
+model BankMenu {
+  id                 String         @id @default(cuid())
+  sppgId             String         @map("sppg_id")
+  nama               String
+  jenjang            Jenjang?
+  untukWaktu         WaktuMakan?    @map("untuk_waktu")
+  deskripsi          String?
+  // Foto referensi WAJIB sebelum diajukan (dipakai berulang, gak perlu foto harian).
+  fotoUrl            String?        @map("foto_url")
+  status             StatusBankMenu @default(draft)
+  // Alasan ditolak / komponen yg harus diperbaiki (wajib saat revisi/ditolak).
+  catatanAhliGizi    String?        @map("catatan_ahli_gizi")
+  versi              Int            @default(1)
+  diputuskanOlehNama String?        @map("diputuskan_oleh_nama")
+  diputuskanAt       DateTime?      @map("diputuskan_at")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  sppg       Sppg              @relation(fields: [sppgId], references: [id])
+  items      BankMenuItem[]
+  riwayat    RiwayatBankMenu[]
+  rencana    RencanaMenu[]
+  menuHarian MenuHarian[]
+
+  @@index([sppgId, status])
+  @@map("bank_menu")
+}
+
+model BankMenuItem {
+  id                 String      @id @default(cuid())
+  bankMenuId         String      @map("bank_menu_id")
+  siklus             Int
+  namaMenu           String      @map("nama_menu")
+  energi             Float
+  karbohidrat        Float
+  lemak              Float
+  proteinHewani      Float       @map("protein_hewani")
+  proteinNabati      Float       @map("protein_nabati")
+  pakaiPanganLokal   Boolean     @default(false) @map("pakai_pangan_lokal")
+  panganLokalRincian String?     @map("pangan_lokal_rincian")
+  sumber             SumberGizi? @map("sumber")
+
+  bankMenu BankMenu @relation(fields: [bankMenuId], references: [id], onDelete: Cascade)
+
+  @@map("bank_menu_item")
+}
+
+// Jejak perubahan bank menu (append-only) -- "master data bisa dilihat dari waktu ke waktu".
+model RiwayatBankMenu {
+  id         String         @id @default(cuid())
+  bankMenuId String         @map("bank_menu_id")
+  status     StatusBankMenu
+  catatan    String?
+  olehNama   String         @map("oleh_nama")
+  snapshot   Json
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  bankMenu BankMenu @relation(fields: [bankMenuId], references: [id], onDelete: Cascade)
+
+  @@index([bankMenuId, createdAt])
+  @@map("riwayat_bank_menu")
+}
+
+// Rencana menu periode (bulanan): per tanggal + waktu makan (+ jenjang opsional).
+model RencanaMenu {
+  id         String     @id @default(cuid())
+  sppgId     String     @map("sppg_id")
+  tanggal    DateTime   @db.Date
+  untukWaktu WaktuMakan @map("untuk_waktu")
+  // Null = berlaku utk semua jenjang. Unique-nya ditangani di kode (NULL di Postgres
+  // gak bentrok di unique index), lihat api/sppg/rencana.
+  jenjang    Jenjang?
+  bankMenuId String     @map("bank_menu_id")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+
+  sppg       Sppg         @relation(fields: [sppgId], references: [id])
+  bankMenu   BankMenu     @relation(fields: [bankMenuId], references: [id])
+  menuHarian MenuHarian[]
+
+  @@unique([sppgId, tanggal, untukWaktu, jenjang])
+  @@index([sppgId, tanggal])
+  @@map("rencana_menu")
 }

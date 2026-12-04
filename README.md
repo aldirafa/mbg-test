@@ -759,3 +759,65 @@ pengisian lewat HP di sekolah. Dependency baru: `qrcode`.
 
 **Kolom & tabel Prisma baru -- WAJIB `npx prisma generate && npx prisma db push` lokal.** SQL:
 `docs/migrasi/2026-12-tema-c-suara-anak.sql` (jalankan setelah migrasi Tema A & B+F).
+
+### Hasil Usability Testing Des 2026 -- Tema D: Portal SPPG
+
+Jawaban tim: `RESPON_PERTANYAAN_ALDIAN.docx`. Default kebijakan & pertanyaan lanjutan:
+**`docs/pertanyaan-tim-tema-d.md`**.
+
+**Bank menu per SPPG + persetujuan ahli gizi** (tab **Bank Menu**, `src/components/sppg/bank-menu-sppg.tsx`):
+- Model `BankMenu` + `BankMenuItem`.
+- Ada 5 status: Draft, Menunggu verifikasi, Revisi, Disetujui, Ditolak. Definisinya ada di
+  `KAMUS_STATUS.bankMenu`.
+- Foto referensi wajib sebelum diajukan.
+- Revisi/Ditolak wajib disertai alasan, yang ditampilkan di kartu menu.
+- Item yang sudah disetujui tidak bisa diubah. Perubahan dilakukan lewat **"Buat versi baru"** (`versi`).
+- Riwayat append-only (`RiwayatBankMenu`, berisi snapshot JSON) mendokumentasikan master data dari waktu ke waktu.
+
+**Mode Ahli Gizi** (tab **Verifikasi Ahli Gizi**):
+- Ahli gizi bagian dari SPPG, jadi tidak ada akun baru. Persetujuan memakai **PIN 6 digit** terpisah
+  (`Sppg.pinAhliGiziHash`, bcrypt).
+- Setelah 5 kali salah, PIN terkunci 15 menit.
+- Setiap keputusan mencatat nama ahli gizi.
+- Lupa PIN: Dinas → Profil Wilayah SPPG → "Reset PIN Ahli Gizi".
+
+**Rencana menu bulanan** (tab **Rencana Bulanan**, `RencanaMenu`):
+- Rencana dipilih dari bank menu yang sudah disetujui, per tanggal × pagi/siang × jenjang
+  (opsional).
+- Rencana ditampilkan ke orang tua.
+
+**Unggah menu harian** (`src/lib/menu-harian-server.ts`):
+- Menu dipilih dari bank, lalu item & foto referensi terisi otomatis dan menu ditandai **"Diverifikasi
+  ahli gizi"**.
+- Menu di luar bank tetap bisa dikirim, tapi otomatis menjadi usulan bank menu (Menunggu
+  verifikasi).
+- Kalau menu berbeda dari rencana di tanggal & waktu makan yang sama, menu ditandai **substitusi**
+  dan **alasan wajib diisi** (`OPSI_ALASAN_SUBSTITUSI`).
+- Zona waktu SPPG diatur Dinas (`Sppg.zonaWaktu`) dan dikunci di form.
+- Foto aktual harian opsional, dikompres di browser ke ≤300 KB (`src/lib/kompres-foto.ts`). Server
+  menolak file >1 MB atau yang bukan gambar.
+
+**Lacak distribusi seperti lacak paket** (`src/lib/tracking.ts`, `src/components/tracking-distribusi.tsx`):
+- Ada 6 tahap: Menu direncanakan → Makanan sedang disiapkan → Pemeriksaan & pengemasan → Dalam
+  perjalanan → Diterima sekolah → Dibagikan kepada anak, plus blok **Informasi perubahan menu**
+  (rencana vs aktual + alasan).
+- SPPG mencatat tahap 2–4 (`POST /api/sppg/distribusi/[id]/tahap`).
+- Sekolah mencatat tahap 6 ("Sudah dibagikan ke anak", `POST /api/sekolah/distribusi/[id]/dibagikan`).
+- Tracking tampil di portal ortu, sekolah, dan SPPG.
+
+**Portal ortu:**
+- Tab Menu menampilkan **Rencana vs Realisasi** per tanggal, dengan badge "Berbeda dari rencana" &
+  alasannya.
+- Foto aktual dibedakan dari foto referensi.
+
+**SPPG:** tab **Sekolah Dilayani** menampilkan nama, jenjang, jadwal & zona waktu. Aturan dari tim:
+1 sekolah dilayani 1 SPPG.
+
+**Keamanan:**
+- Respons yang menyertakan SPPG memakai select `SPPG_AMAN` (`src/lib/prisma.ts`), jadi hash PIN
+  tidak pernah ikut terkirim.
+- Dinas cuma melihat `pinDiatur`.
+
+**Kolom & tabel Prisma baru -- WAJIB `npx prisma generate && npx prisma db push` lokal.**
+- SQL: `docs/migrasi/2026-12-tema-d-sppg.sql` (jalankan setelah migrasi Tema C).
+- Seed menambahkan 3 contoh bank menu yang sudah disetujui.

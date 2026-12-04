@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { jenjangTerdaftar, type Jenjang } from "@/lib/jenjang";
-import { uploadPhoto } from "@/lib/storage";
-import { parseMenuItemsField } from "@/lib/menu-item-schema";
+import { bacaFormMenuHarian, buatUsulanBankMenu, MENU_INCLUDE, unggahFotoMenu } from "@/lib/menu-harian-server";
 
 async function getOwnedMenu(sppgId: string, id: string) {
   return prisma.menuHarian.findFirst({
@@ -38,78 +36,52 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: BELUM_BOLEH_UBAH }, { status: 409 });
   }
 
-  const formData = await req.formData();
-  const sekolahId = String(formData.get("sekolahId") || "");
-  const untukWaktu = String(formData.get("untukWaktu") || "");
-  const porsiUmum = Number(formData.get("porsiUmum"));
-  const porsiKhusus = Number(formData.get("porsiKhusus"));
-  const nomorMenu = Number(formData.get("nomorMenu"));
-  const jenjangRaw = String(formData.get("jenjang") || "");
-  const waktuKirimRaw = String(formData.get("waktuKirim") || "");
-  const foto = formData.get("foto");
-  const items = parseMenuItemsField(formData.get("items"));
+  const hasil = await bacaFormMenuHarian(await req.formData(), sppg);
+  if (!hasil.ok) {
+    return NextResponse.json({ error: hasil.error, kode: hasil.kode }, { status: hasil.status });
+  }
+  const d = hasil.data;
 
-  const sekolah = sppg.sekolahList.find((s) => s.id === sekolahId);
-  if (!sekolah) {
-    return NextResponse.json({ error: "Sekolah tujuan tidak valid / tidak dilayani SPPG ini" }, { status: 400 });
-  }
-  if (untukWaktu !== "pagi" && untukWaktu !== "siang") {
-    return NextResponse.json({ error: "Untuk waktu makan wajib diisi (Pagi/Siang)" }, { status: 400 });
-  }
-  if (!Number.isFinite(porsiUmum) || porsiUmum < 0 || !Number.isFinite(porsiKhusus) || porsiKhusus < 0 || porsiUmum + porsiKhusus <= 0) {
-    return NextResponse.json({ error: "Porsi umum & porsi khusus wajib diisi dengan angka valid (total > 0)" }, { status: 400 });
-  }
-  // UT Des 2026: jenjang sasaran cuma dari jenjang terdaftar sekolah (sama dgn POST).
-  const terdaftar = jenjangTerdaftar(sekolah);
-  const jenjang = jenjangRaw ? (jenjangRaw as Jenjang) : sekolah.jenjang;
-  if (!terdaftar.includes(jenjang)) {
-    return NextResponse.json(
-      { error: `Jenjang ${jenjangRaw} tidak terdaftar di ${sekolah.namaSekolah} (terdaftar: ${terdaftar.join(", ")})` },
-      { status: 400 }
-    );
-  }
-  if (!Number.isFinite(nomorMenu) || nomorMenu <= 0) {
-    return NextResponse.json({ error: "Nomor menu wajib diisi" }, { status: 400 });
-  }
-  const waktuKirim = new Date(waktuKirimRaw);
-  if (Number.isNaN(waktuKirim.getTime())) {
-    return NextResponse.json({ error: "Waktu kirim wajib diisi dengan tanggal/jam yang valid" }, { status: 400 });
-  }
-  if (!items) {
-    return NextResponse.json({ error: "Minimal 1 item menu, dengan semua nilai gizi terisi angka valid" }, { status: 400 });
-  }
-
-  let fotoUrl = menu.fotoUrl;
-  if (foto instanceof File && foto.size > 0) {
-    try {
-      fotoUrl = await uploadPhoto(foto, "menu-harian");
-    } catch (err) {
-      return NextResponse.json(
-        { error: err instanceof Error ? err.message : "Upload foto gagal" },
-        { status: 500 }
-      );
-    }
+  let fotoUrl: string | null;
+  try {
+    fotoUrl = await unggahFotoMenu(d, menu.fotoUrl);
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Upload foto gagal" }, { status: 400 });
   }
 
   const existingDistribusiId = menu.distribusi[0]?.id;
 
-  const updated = await prisma.menuHarian.update({
-    where: { id: menu.id },
-    data: {
-      tanggal: waktuKirim,
-      fotoUrl,
-      jumlahPorsi: porsiUmum + porsiKhusus,
-      porsiUmum,
-      porsiKhusus,
-      untukWaktu,
-      jenjang,
-      nomorMenu,
-      items: { deleteMany: {}, create: items },
-      distribusi: existingDistribusiId
-        ? { update: { where: { id: existingDistribusiId }, data: { sekolahId: sekolah.id, waktuKirim } } }
-        : { create: { sekolahId: sekolah.id, status: "dikirim", waktuKirim } },
-    },
-    include: { distribusi: { include: { sekolah: true } }, items: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const bankMenuId = d.usulanBaru ? await buatUsulanBankMenu(tx, sppg, d, fotoUrl) : d.bankMenuId;
+    return tx.menuHarian.update({
+      where: { id: menu.id },
+      data: {
+        tanggal: d.tanggal,
+        fotoUrl,
+        jumlahPorsi: d.porsiUmum + d.porsiKhusus,
+        porsiUmum: d.porsiUmum,
+        porsiKhusus: d.porsiKhusus,
+        untukWaktu: d.untukWaktu,
+        jenjang: d.jenjang,
+        nomorMenu: d.nomorMenu,
+        bankMenuId,
+        rencanaMenuId: d.rencanaMenuId,
+        substitusi: d.substitusi,
+        alasanSubstitusi: d.alasanSubstitusi,
+        catatanSubstitusi: d.catatanSubstitusi,
+        terverifikasiAhliGizi: d.terverifikasiAhliGizi,
+        items: { deleteMany: {}, create: d.items },
+        distribusi: existingDistribusiId
+          ? {
+              update: {
+                where: { id: existingDistribusiId },
+                data: { sekolahId: d.sekolah.id, waktuKirim: d.waktuKirim },
+              },
+            }
+          : { create: { sekolahId: d.sekolah.id, status: "dikirim", waktuKirim: d.waktuKirim } },
+      },
+      include: MENU_INCLUDE,
+    });
   });
 
   return NextResponse.json({ menu: updated });

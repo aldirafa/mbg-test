@@ -147,6 +147,67 @@ async function main() {
     },
   });
 
+  // 7. Contoh bank menu SPPG yg sudah disetujui ahli gizi (Tema D, UT Des 2026) supaya
+  // rencana bulanan & unggah menu bisa langsung dicoba. Bank menu default dari tim akan
+  // menggantikan contoh ini. Foto referensi dikosongkan -- unggah lewat "Buat versi baru".
+  const contohBank = [
+    {
+      nama: "Nasi, Ayam Goreng, Tumis Kangkung, Pisang",
+      untukWaktu: "siang" as const,
+      items: [
+        { namaMenu: "Nasi putih", sumber: "karbohidrat" as const, energi: 180, karbohidrat: 40, lemak: 0.3, proteinHewani: 0, proteinNabati: 3.4 },
+        { namaMenu: "Ayam goreng", sumber: "protein" as const, energi: 160, karbohidrat: 2, lemak: 9, proteinHewani: 18, proteinNabati: 0 },
+        { namaMenu: "Tumis kangkung", sumber: "energi" as const, energi: 45, karbohidrat: 5, lemak: 2.5, proteinHewani: 0, proteinNabati: 2 },
+        { namaMenu: "Pisang", sumber: "energi" as const, energi: 90, karbohidrat: 23, lemak: 0.3, proteinHewani: 0, proteinNabati: 1.1 },
+      ],
+    },
+    {
+      nama: "Nasi, Telur Balado, Tempe Goreng, Sayur Bayam, Jeruk",
+      untukWaktu: "siang" as const,
+      items: [
+        { namaMenu: "Nasi putih", sumber: "karbohidrat" as const, energi: 180, karbohidrat: 40, lemak: 0.3, proteinHewani: 0, proteinNabati: 3.4 },
+        { namaMenu: "Telur balado", sumber: "protein" as const, energi: 110, karbohidrat: 3, lemak: 8, proteinHewani: 7, proteinNabati: 0 },
+        { namaMenu: "Tempe goreng", sumber: "protein" as const, energi: 100, karbohidrat: 4, lemak: 6, proteinHewani: 0, proteinNabati: 8 },
+        { namaMenu: "Sayur bayam", sumber: "energi" as const, energi: 30, karbohidrat: 4, lemak: 0.5, proteinHewani: 0, proteinNabati: 2 },
+        { namaMenu: "Jeruk", sumber: "energi" as const, energi: 45, karbohidrat: 11, lemak: 0.1, proteinHewani: 0, proteinNabati: 0.9 },
+      ],
+    },
+    {
+      nama: "Bubur Kacang Hijau, Roti Isi Telur, Susu",
+      untukWaktu: "pagi" as const,
+      items: [
+        { namaMenu: "Bubur kacang hijau", sumber: "karbohidrat" as const, energi: 150, karbohidrat: 28, lemak: 1, proteinHewani: 0, proteinNabati: 7 },
+        { namaMenu: "Roti isi telur", sumber: "protein" as const, energi: 200, karbohidrat: 25, lemak: 7, proteinHewani: 7, proteinNabati: 3 },
+        { namaMenu: "Susu UHT", sumber: "protein" as const, energi: 120, karbohidrat: 12, lemak: 6, proteinHewani: 6, proteinNabati: 0 },
+      ],
+    },
+  ];
+  for (const b of contohBank) {
+    const ada = await prisma.bankMenu.findFirst({ where: { sppgId: sppg.id, nama: b.nama } });
+    if (ada) continue;
+    const dibuat = await prisma.bankMenu.create({
+      data: {
+        sppgId: sppg.id,
+        nama: b.nama,
+        untukWaktu: b.untukWaktu,
+        deskripsi: "Contoh bank menu (seed)",
+        status: "disetujui",
+        diputuskanOlehNama: "Ahli Gizi (contoh)",
+        diputuskanAt: new Date(),
+        items: { create: b.items.map((it, i) => ({ ...it, siklus: i + 1 })) },
+      },
+    });
+    await prisma.riwayatBankMenu.create({
+      data: {
+        bankMenuId: dibuat.id,
+        status: "disetujui",
+        catatan: "Contoh data seed",
+        olehNama: "Ahli Gizi (contoh)",
+        snapshot: { nama: b.nama, items: b.items.map((i) => i.namaMenu) },
+      },
+    });
+  }
+
   console.log("Seed selesai. Akun buat login (password sama semua):");
   console.log(`  Password: ${DEV_PASSWORD}`);
   console.log("  dinas@mbgdigital.test     (Dinas/Admin)");

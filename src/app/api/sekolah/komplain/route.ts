@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, SPPG_AMAN } from "@/lib/prisma";
 import { checkTriangulasi } from "@/lib/triangulasi";
 
 const bodySchema = z.object({
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       catatan,
       waktuTerima: existing.waktuTerima ?? new Date(),
     },
-    include: { menu: { include: { sppg: true } } },
+    include: { menu: { include: { sppg: { select: SPPG_AMAN } } } },
   });
 
   await checkTriangulasi(distribusi.id);

@@ -25,7 +25,6 @@ import {
   Skeleton,
   SkeletonItem,
   Spinner,
-  Subtitle2,
   Tab,
   TabList,
   Text,
@@ -52,6 +51,10 @@ import {
   StarRegular,
   VehicleTruckProfileRegular,
   EmojiRegular,
+  BookRegular,
+  CalendarMonthRegular,
+  ShieldCheckmarkRegular,
+  BuildingMultipleRegular,
 } from "@fluentui/react-icons";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { PengaduanPanel } from "@/components/pengaduan-panel";
@@ -60,9 +63,21 @@ import { SegmentedRadioGroup } from "@/components/ui/radio-group";
 import { StatusChip } from "@/components/ui/status-chip";
 import { SuaraAnakSppg } from "@/components/sppg/suara-anak-sppg";
 import { infoStatus } from "@/lib/status";
-import { CreatableCombobox } from "@/components/ui/combobox";
-import { LabeledCheckbox } from "@/components/ui/checkbox";
-import { FileInput } from "@/components/ui/file-input";
+import { FotoInput } from "@/components/ui/foto-input";
+import { TrackingDistribusiView } from "@/components/tracking-distribusi";
+import { BankMenuSppg } from "@/components/sppg/bank-menu-sppg";
+import { RencanaBulananSppg } from "@/components/sppg/rencana-bulanan";
+import { AhliGiziPanel } from "@/components/sppg/ahli-gizi-panel";
+import { SekolahDilayani } from "@/components/sppg/sekolah-dilayani";
+import {
+  GrupForm,
+  ItemEditor,
+  itemFormDariData,
+  itemKosong,
+  itemsKeJson,
+  type ItemForm,
+  type MenuItemData,
+} from "@/components/sppg/menu-item-form";
 import { Expandable } from "@/components/ui/expandable";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -70,9 +85,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useAppToast } from "@/components/ui/toast";
 import { RingkasanGiziSiklus } from "@/components/gizi-siklus-summary";
 import { formatAngkaID } from "@/lib/format";
-import { TZ_OPSI as TZ_OPSI_BASE, TZ_TIMEZONE, isoKeTanggalJam, tanggalJamSekarang, tanggalJamTzKeIso, type Tz } from "@/lib/waktu";
-import { OPSI_MENU_ITEM } from "@/lib/menu-item-opsi";
-import { SUMBER_GIZI_OPSI, LABEL_SUMBER_GIZI, type SumberGizi } from "@/lib/sumber-gizi";
+import { TZ_TIMEZONE, isoKeTanggalJam, tanggalJamSekarang, tanggalJamTzKeIso, type Tz } from "@/lib/waktu";
+import { LABEL_SUMBER_GIZI } from "@/lib/sumber-gizi";
+import { labelAlasanSubstitusi, OPSI_ALASAN_SUBSTITUSI, type AlasanSubstitusi } from "@/lib/bank-menu";
+import { susunTracking, LABEL_TAHAP_SPPG, type TahapSppg } from "@/lib/tracking";
 import type { JenjangBgn } from "@/lib/bgn";
 import {
   KATEGORI_DISABILITAS,
@@ -84,20 +100,6 @@ import { PANDUAN_DISABILITAS, PANDUAN_ALERGI, CATATAN_PANDUAN_KHUSUS } from "@/l
 
 // --- Tipe data dari server ---------------------------------------------------------
 
-type MenuItemData = {
-  id: string;
-  siklus: number;
-  namaMenu: string;
-  sumber: SumberGizi | null;
-  energi: number;
-  karbohidrat: number;
-  lemak: number;
-  proteinHewani: number;
-  proteinNabati: number;
-  pakaiPanganLokal: boolean;
-  panganLokalRincian: string | null;
-};
-
 type DistribusiData = {
   id: string;
   status: string;
@@ -108,6 +110,13 @@ type DistribusiData = {
   tidakLayakCount: number | null;
   catatan: string | null;
   sekolah: { id: string; namaSekolah: string; jenjang: JenjangBgn };
+  // Tema D: tahapan tracking
+  waktuKirim: string | null;
+  waktuTerima: string | null;
+  disiapkanAt: string | null;
+  dikemasAt: string | null;
+  berangkatAt: string | null;
+  dibagikanAt: string | null;
 };
 
 type Menu = {
@@ -122,6 +131,14 @@ type Menu = {
   nomorMenu: number | null;
   items: MenuItemData[];
   distribusi: DistribusiData[];
+  // Tema D: bank menu, rencana, substitusi
+  bankMenuId: string | null;
+  bankMenu: { id: string; nama: string; fotoUrl: string | null; status: string } | null;
+  rencanaMenu: { id: string; bankMenu: { id: string; nama: string } } | null;
+  substitusi: boolean;
+  alasanSubstitusi: string | null;
+  catatanSubstitusi: string | null;
+  terverifikasiAhliGizi: boolean;
   // Legacy (menu dari sebelum model item-per-item ada)
   deskripsi: string | null;
   siklus: number | null;
@@ -155,65 +172,11 @@ const WAKTU_OPSI: SelectOption<"pagi" | "siang">[] = [
   { value: "siang", label: "Makan Siang" },
 ];
 
-const TZ_OPSI = TZ_OPSI_BASE;
-
-// --- Form item menu (state lokal, semua nilai numerik disimpan sbg string) ---------
-
-type NutrisiKey = "energi" | "karbohidrat" | "lemak" | "proteinHewani" | "proteinNabati";
-
-type ItemForm = {
-  key: string;
-  siklus: string;
-  namaMenu: string;
-  sumber: SumberGizi | "";
-  energi: string;
-  karbohidrat: string;
-  lemak: string;
-  proteinHewani: string;
-  proteinNabati: string;
-  pakaiPanganLokal: boolean;
-  panganLokalRincian: string;
-};
-
-function buatKey() {
-  return Math.random().toString(36).slice(2);
-}
-
-function itemKosong(siklus = "1"): ItemForm {
-  return {
-    key: buatKey(),
-    siklus,
-    namaMenu: "",
-    sumber: "",
-    energi: "",
-    karbohidrat: "",
-    lemak: "",
-    proteinHewani: "",
-    proteinNabati: "",
-    pakaiPanganLokal: false,
-    panganLokalRincian: "",
-  };
-}
-
-function itemFormDariData(items: MenuItemData[]): ItemForm[] {
-  if (items.length === 0) return [itemKosong()];
-  return items.map((it) => ({
-    key: buatKey(),
-    siklus: String(it.siklus),
-    namaMenu: it.namaMenu,
-    sumber: it.sumber ?? "",
-    energi: String(it.energi),
-    karbohidrat: String(it.karbohidrat),
-    lemak: String(it.lemak),
-    proteinHewani: String(it.proteinHewani),
-    proteinNabati: String(it.proteinNabati),
-    pakaiPanganLokal: it.pakaiPanganLokal,
-    panganLokalRincian: it.panganLokalRincian ?? "",
-  }));
-}
-
 
 // --- Form value gabungan (dipakai buat form upload baru MAUPUN edit riwayat) -------
+
+// "" = belum memilih; USULAN = menu di luar bank (jadi usulan baru, belum diverifikasi).
+const USULAN = "__usulan";
 
 type MenuFormValue = {
   sekolahId: string;
@@ -225,13 +188,16 @@ type MenuFormValue = {
   nomorMenu: string;
   tanggal: string;
   jam: string;
-  tz: Tz;
   foto: File | null;
+  // Tema D (UT Des 2026)
+  bankMenuId: string;
+  alasanSubstitusi: AlasanSubstitusi | "";
+  catatanSubstitusi: string;
   items: ItemForm[];
 };
 
-function nilaiFormKosong(sekolahDefault = ""): MenuFormValue {
-  const { tanggal, jam } = tanggalJamSekarang(TZ_TIMEZONE.WIB);
+function nilaiFormKosong(zona: Tz, sekolahDefault = ""): MenuFormValue {
+  const { tanggal, jam } = tanggalJamSekarang(TZ_TIMEZONE[zona]);
   return {
     sekolahId: sekolahDefault,
     untukWaktu: "",
@@ -241,15 +207,18 @@ function nilaiFormKosong(sekolahDefault = ""): MenuFormValue {
     nomorMenu: "",
     tanggal,
     jam,
-    tz: "WIB",
     foto: null,
+    bankMenuId: "",
+    alasanSubstitusi: "",
+    catatanSubstitusi: "",
     items: [itemKosong()],
   };
 }
 
-function nilaiFormDariMenu(menu: Menu): MenuFormValue {
+function nilaiFormDariMenu(menu: Menu, zona: Tz): MenuFormValue {
   const d = menu.distribusi[0];
-  const { tanggal, jam } = isoKeTanggalJam(menu.tanggal, TZ_TIMEZONE.WIB);
+  const { tanggal, jam } = isoKeTanggalJam(d?.waktuKirim ?? menu.tanggal, TZ_TIMEZONE[zona]);
+  const dariBank = menu.bankMenu?.status === "disetujui";
   return {
     sekolahId: d?.sekolah.id ?? "",
     untukWaktu: menu.untukWaktu ?? "",
@@ -259,13 +228,15 @@ function nilaiFormDariMenu(menu: Menu): MenuFormValue {
     nomorMenu: menu.nomorMenu != null ? String(menu.nomorMenu) : "",
     tanggal,
     jam,
-    tz: "WIB",
     foto: null,
+    bankMenuId: dariBank && menu.bankMenuId ? menu.bankMenuId : USULAN,
+    alasanSubstitusi: (menu.alasanSubstitusi ?? "") as AlasanSubstitusi | "",
+    catatanSubstitusi: menu.catatanSubstitusi ?? "",
     items: itemFormDariData(menu.items),
   };
 }
 
-function buildFormData(v: MenuFormValue): FormData {
+function buildFormData(v: MenuFormValue, zona: Tz): FormData {
   const fd = new FormData();
   fd.set("sekolahId", v.sekolahId);
   fd.set("untukWaktu", v.untukWaktu);
@@ -273,25 +244,12 @@ function buildFormData(v: MenuFormValue): FormData {
   fd.set("porsiUmum", v.porsiUmum);
   fd.set("porsiKhusus", v.porsiKhusus);
   fd.set("nomorMenu", v.nomorMenu);
-  fd.set("waktuKirim", tanggalJamTzKeIso(v.tanggal, v.jam, v.tz));
+  fd.set("waktuKirim", tanggalJamTzKeIso(v.tanggal, v.jam, zona));
   if (v.foto) fd.set("foto", v.foto);
-  fd.set(
-    "items",
-    JSON.stringify(
-      v.items.map((it) => ({
-        siklus: Number(it.siklus),
-        namaMenu: it.namaMenu.trim(),
-        sumber: it.sumber,
-        energi: Number(it.energi),
-        karbohidrat: Number(it.karbohidrat),
-        lemak: Number(it.lemak),
-        proteinHewani: Number(it.proteinHewani),
-        proteinNabati: Number(it.proteinNabati),
-        pakaiPanganLokal: it.pakaiPanganLokal,
-        panganLokalRincian: it.panganLokalRincian.trim() || null,
-      }))
-    )
-  );
+  if (v.bankMenuId && v.bankMenuId !== USULAN) fd.set("bankMenuId", v.bankMenuId);
+  else fd.set("items", itemsKeJson(v.items));
+  if (v.alasanSubstitusi) fd.set("alasanSubstitusi", v.alasanSubstitusi);
+  if (v.catatanSubstitusi.trim()) fd.set("catatanSubstitusi", v.catatanSubstitusi.trim());
   return fd;
 }
 
@@ -305,143 +263,54 @@ function formatTanggalPanjang(iso: string) {
   return new Date(iso).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
 }
 
-// Judul kelompok field di dalam form.
-function GrupForm({ judul, deskripsi, children }: { judul: string; deskripsi?: ReactNode; children: ReactNode }) {
-  return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 flex flex-col">
-        <Subtitle2>{judul}</Subtitle2>
-        {deskripsi && <Caption1 className="text-fg3">{deskripsi}</Caption1>}
-      </legend>
-      {children}
-    </fieldset>
-  );
-}
-
-// --- Editor baris item menu ---------------------------------------------------------
-
-const NUTRISI: [NutrisiKey, string, string][] = [
-  ["energi", "Energi", "kkal"],
-  ["karbohidrat", "Karbohidrat", "g"],
-  ["lemak", "Lemak", "g"],
-  ["proteinHewani", "Protein hewani", "g"],
-  ["proteinNabati", "Protein nabati", "g"],
-];
-
-function ItemEditor({
-  items,
-  onChange,
-}: {
-  items: ItemForm[];
-  onChange: (items: ItemForm[]) => void;
-}) {
-  function update(key: string, patch: Partial<ItemForm>) {
-    onChange(items.map((it) => (it.key === key ? { ...it, ...patch } : it)));
-  }
-  function remove(key: string) {
-    if (items.length <= 1) return;
-    onChange(items.filter((it) => it.key !== key));
-  }
-  function tambah() {
-    const siklusTerakhir = items[items.length - 1]?.siklus || "1";
-    onChange([...items, itemKosong(siklusTerakhir)]);
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {items.map((item, idx) => (
-        <div key={item.key} className="flex flex-col gap-3 rounded-fluent-l border border-stroke2 bg-bg2 p-3 mbg-rise">
-          <div className="flex items-center justify-between">
-            <Badge appearance="filled" color="brand" shape="rounded">
-              Item #{idx + 1}
-            </Badge>
-            {items.length > 1 && (
-              <Tooltip content="Hapus item" relationship="label">
-                <Button appearance="subtle" size="small" icon={<DeleteRegular />} onClick={() => remove(item.key)} />
-              </Tooltip>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[110px_1fr_1fr]">
-            <Field label="Siklus" required>
-              <Input
-                type="number"
-                min={1}
-                required
-                value={item.siklus}
-                onChange={(_, d) => update(item.key, { siklus: d.value })}
-              />
-            </Field>
-            <Field label="Nama menu" required>
-              <CreatableCombobox
-                value={item.namaMenu}
-                onChange={(v) => update(item.key, { namaMenu: v })}
-                options={OPSI_MENU_ITEM}
-                placeholder="Ketik atau pilih..."
-                aria-label="Nama menu"
-              />
-            </Field>
-            <Field label="Sumber">
-              <Select
-                value={item.sumber || null}
-                onChange={(v) => update(item.key, { sumber: v })}
-                options={SUMBER_GIZI_OPSI}
-                placeholder="Item ini sumber apa?"
-                aria-label="Sumber"
-              />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {NUTRISI.map(([key, label, unit]) => (
-              <Field key={key} label={label} required>
-                <Input
-                  type="number"
-                  step="any"
-                  min={0}
-                  required
-                  value={item[key]}
-                  onChange={(_, d) => update(item.key, { [key]: d.value } as Partial<ItemForm>)}
-                  contentAfter={<Caption1 className="text-fg3">{unit}</Caption1>}
-                />
-              </Field>
-            ))}
-          </div>
-
-          <LabeledCheckbox
-            checked={item.pakaiPanganLokal}
-            onChange={(v) => update(item.key, { pakaiPanganLokal: v })}
-            label="Pakai pangan lokal"
-          />
-          {item.pakaiPanganLokal && (
-            <Input
-              value={item.panganLokalRincian}
-              onChange={(_, d) => update(item.key, { panganLokalRincian: d.value })}
-              placeholder="Rincian pangan lokal (mis. beras dari petani setempat)"
-              contentBefore={<LeafOneRegular />}
-              aria-label="Rincian pangan lokal"
-            />
-          )}
-        </div>
-      ))}
-
-      <Button appearance="outline" icon={<AddRegular />} onClick={tambah}>
-        Tambah item menu
-      </Button>
-    </div>
-  );
-}
-
 // --- Form lengkap (dipakai utk upload baru & edit riwayat) --------------------------
+
+type RencanaRingkas = {
+  id: string;
+  tanggal: string;
+  untukWaktu: "pagi" | "siang";
+  jenjang: JenjangBgn | null;
+  bankMenu: { id: string; nama: string };
+};
+
+// Bank menu disetujui + rencana bulan dari tanggal kirim (Tema D). Cache per bulan.
+function useRencanaBulan(tanggal: string) {
+  const kunci = tanggal.slice(0, 7);
+  const [data, setData] = useState<{ kunci: string; rencana: RencanaRingkas[]; bankMenu: BankMenuDisetujui[] } | null>(null);
+  useEffect(() => {
+    if (!/^\d{4}-\d{2}$/.test(kunci)) return;
+    const [tahun, bulan] = kunci.split("-").map(Number);
+    let batal = false;
+    fetch(`/api/sppg/rencana?bulan=${bulan}&tahun=${tahun}`)
+      .then((r) => r.json())
+      .then((d) => !batal && setData({ kunci, rencana: d.rencana ?? [], bankMenu: d.bankMenu ?? [] }))
+      .catch(() => {});
+    return () => {
+      batal = true;
+    };
+  }, [kunci]);
+  return data?.kunci === kunci ? data : data ? { ...data, rencana: [] } : null;
+}
+
+type BankMenuDisetujui = {
+  id: string;
+  nama: string;
+  jenjang: JenjangBgn | null;
+  untukWaktu: "pagi" | "siang" | null;
+  fotoUrl: string | null;
+  versi: number;
+};
 
 function MenuFormFields({
   value,
   onChange,
   sekolahList,
+  zonaWaktu,
 }: {
   value: MenuFormValue;
   onChange: (v: MenuFormValue) => void;
   sekolahList: SekolahRingkas[];
+  zonaWaktu: Tz;
 }) {
   const sekolahOpsi: SelectOption[] = sekolahList.map((s) => ({
     value: s.id,
@@ -449,6 +318,26 @@ function MenuFormFields({
     description: `Jenjang ${s.jenjangTerdaftar.join(", ")}`,
   }));
   const sekolahTerpilih = sekolahList.find((s) => s.id === value.sekolahId) ?? null;
+  const jenjangEfektif = (value.jenjang || sekolahTerpilih?.jenjang || null) as JenjangBgn | null;
+  const bulan = useRencanaBulan(value.tanggal);
+  const bankList = bulan?.bankMenu ?? [];
+  const bankTerpilih = bankList.find((b) => b.id === value.bankMenuId) ?? null;
+
+  // Rencana utk tanggal + waktu + jenjang ini (jenjang khusus menang atas umum).
+  const kandidat = (bulan?.rencana ?? []).filter(
+    (r) => r.tanggal.slice(0, 10) === value.tanggal && r.untukWaktu === value.untukWaktu
+  );
+  const rencana = kandidat.find((r) => r.jenjang === jenjangEfektif) ?? kandidat.find((r) => r.jenjang === null) ?? null;
+  const beda = !!rencana && !!value.bankMenuId && value.bankMenuId !== rencana.bankMenu.id;
+
+  const bankOpsi: SelectOption[] = [
+    ...bankList.map((b) => ({
+      value: b.id,
+      label: b.nama,
+      description: [b.untukWaktu ? `Makan ${b.untukWaktu}` : null, b.jenjang, `v${b.versi}`].filter(Boolean).join(" · "),
+    })),
+    { value: USULAN, label: "Menu di luar bank menu", description: "Jadi usulan baru, ditandai belum diverifikasi ahli gizi" },
+  ];
 
   return (
     <div className="flex flex-col gap-6">
@@ -516,22 +405,105 @@ function MenuFormFields({
               contentBefore={<CalendarRegular />}
             />
           </Field>
-          <Field label="Jam kirim" required>
+          <Field label="Jam kirim" required hint={`Zona waktu ${zonaWaktu} (diatur Dinas sesuai lokasi SPPG)`}>
             <Input
               type="time"
               required
               value={value.jam}
               onChange={(_, d) => onChange({ ...value, jam: d.value })}
               contentBefore={<ClockRegular />}
+              contentAfter={<Caption1 className="text-fg3">{zonaWaktu}</Caption1>}
             />
           </Field>
         </div>
-        <SegmentedRadioGroup
-          label="Zona waktu"
-          value={value.tz}
-          onChange={(v) => onChange({ ...value, tz: v })}
-          options={TZ_OPSI as unknown as { value: Tz; label: string }[]}
-        />
+      </GrupForm>
+
+      <Divider />
+
+      <GrupForm
+        judul="Menu"
+        deskripsi="Pilih dari bank menu yang sudah disetujui ahli gizi. Item & nilai gizi terisi otomatis."
+      >
+        {value.untukWaktu && value.tanggal && (
+          <MessageBar intent={rencana ? "info" : "warning"} layout="multiline">
+            <MessageBarBody>
+              {rencana ? (
+                <>
+                  Rencana {value.untukWaktu} tanggal ini: <strong>{rencana.bankMenu.nama}</strong>
+                </>
+              ) : (
+                "Belum ada rencana menu untuk tanggal & waktu makan ini (atur di tab Rencana Bulanan)."
+              )}
+            </MessageBarBody>
+          </MessageBar>
+        )}
+        <Field label="Menu dari bank menu" required>
+          <Select
+            value={value.bankMenuId || null}
+            onChange={(v) => onChange({ ...value, bankMenuId: v })}
+            options={bankOpsi}
+            placeholder={bankList.length ? "Pilih menu..." : "Belum ada menu disetujui -- pilih menu di luar bank"}
+            aria-label="Menu dari bank menu"
+          />
+        </Field>
+        {rencana && !value.bankMenuId && (
+          <Button
+            appearance="secondary"
+            size="small"
+            className="self-start"
+            onClick={() => onChange({ ...value, bankMenuId: rencana.bankMenu.id })}
+          >
+            Pakai menu rencana ({rencana.bankMenu.nama})
+          </Button>
+        )}
+        {beda && (
+          <div className="flex flex-col gap-3 rounded-fluent-m border border-warning-stroke bg-warning-bg p-3">
+            <Caption1 className="font-semibold">
+              Menu berbeda dari rencana ({rencana!.bankMenu.nama}). Perubahan ini akan tampil ke sekolah & orang tua.
+            </Caption1>
+            <Field label="Alasan substitusi" required>
+              <Select
+                value={value.alasanSubstitusi || null}
+                onChange={(v) => onChange({ ...value, alasanSubstitusi: v })}
+                options={OPSI_ALASAN_SUBSTITUSI.map((o) => ({ value: o.value, label: o.label }))}
+                placeholder="Pilih alasan..."
+                aria-label="Alasan substitusi"
+              />
+            </Field>
+            <Field
+              label="Keterangan"
+              required={value.alasanSubstitusi === "lainnya"}
+              hint="Contoh: stok ikan dari pemasok tidak datang pagi ini."
+            >
+              <Input
+                value={value.catatanSubstitusi}
+                maxLength={300}
+                onChange={(_, d) => onChange({ ...value, catatanSubstitusi: d.value })}
+              />
+            </Field>
+          </div>
+        )}
+        {bankTerpilih?.fotoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={bankTerpilih.fotoUrl}
+            alt={`Foto referensi ${bankTerpilih.nama}`}
+            className="max-h-48 w-full rounded-fluent-m border border-stroke2 bg-bg3 object-contain"
+          />
+        )}
+        {value.bankMenuId === USULAN && (
+          <>
+            <MessageBar intent="warning" layout="multiline">
+              <MessageBarBody>
+                Menu di luar bank menu tetap bisa dikirim, tetapi otomatis masuk bank menu sebagai usulan
+                (Menunggu verifikasi) dan ditandai <strong>belum diverifikasi ahli gizi</strong> di portal sekolah &
+                orang tua.
+              </MessageBarBody>
+            </MessageBar>
+            <ItemEditor items={value.items} onChange={(items) => onChange({ ...value, items })} />
+            <RingkasanGiziSiklus items={value.items} jenjang={jenjangEfektif} untukWaktu={value.untukWaktu} />
+          </>
+        )}
       </GrupForm>
 
       <Divider />
@@ -568,24 +540,12 @@ function MenuFormFields({
 
       <Divider />
 
-      <GrupForm judul="Foto masakan" deskripsi="Opsional, tapi membantu sekolah & orang tua.">
-        <FileInput file={value.foto} onChange={(f) => onChange({ ...value, foto: f })} placeholder="Pilih foto masakan..." />
-      </GrupForm>
-
-      <Divider />
-
       <GrupForm
-        judul="Item menu"
-        deskripsi="Tiap item boleh siklus beda-beda. Ringkasan gizi & evaluasi BGN dihitung per siklus."
+        judul="Foto aktual (opsional)"
+        deskripsi="Foto referensi sudah ada di bank menu. Foto hari ini dikompres otomatis maks. 300 KB."
       >
-        <ItemEditor items={value.items} onChange={(items) => onChange({ ...value, items })} />
+        <FotoInput file={value.foto} onChange={(f) => onChange({ ...value, foto: f })} placeholder="Pilih foto masakan hari ini..." />
       </GrupForm>
-
-      <RingkasanGiziSiklus
-        items={value.items}
-        jenjang={value.jenjang || sekolahTerpilih?.jenjang || null}
-        untukWaktu={value.untukWaktu}
-      />
     </div>
   );
 }
@@ -815,13 +775,31 @@ function RincianMenu({ menu }: { menu: Menu }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {menu.fotoUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={menu.fotoUrl}
-          alt={`Foto menu ${menu.nomorMenu ?? ""}`}
-          className="max-h-80 w-full rounded-fluent-m border border-stroke2 bg-bg3 object-contain"
-        />
+      {(menu.fotoUrl || menu.bankMenu?.fotoUrl) && (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {menu.fotoUrl && (
+            <figure className="flex flex-col gap-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={menu.fotoUrl}
+                alt={`Foto aktual menu ${menu.nomorMenu ?? ""}`}
+                className="max-h-60 w-full rounded-fluent-m border border-stroke2 bg-bg3 object-contain"
+              />
+              <Caption1 className="text-fg3">Foto aktual hari ini</Caption1>
+            </figure>
+          )}
+          {menu.bankMenu?.fotoUrl && (
+            <figure className="flex flex-col gap-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={menu.bankMenu.fotoUrl}
+                alt={`Foto referensi ${menu.bankMenu.nama}`}
+                className="max-h-60 w-full rounded-fluent-m border border-stroke2 bg-bg3 object-contain"
+              />
+              <Caption1 className="text-fg3">Foto referensi (bank menu)</Caption1>
+            </figure>
+          )}
+        </div>
       )}
 
       {punyaItems ? (
@@ -920,6 +898,32 @@ function RincianMenu({ menu }: { menu: Menu }) {
   );
 }
 
+// Tombol tahap berikutnya yg diisi SPPG (berurutan). Setelah berangkat, giliran sekolah.
+function AksiTahapSppg({
+  d,
+  busy,
+  onCatat,
+}: {
+  d: DistribusiData;
+  busy: boolean;
+  onCatat: (t: TahapSppg) => void;
+}) {
+  if (d.status !== "dikirim") return null;
+  const berikut: TahapSppg | null = !d.disiapkanAt ? "disiapkan" : !d.dikemasAt ? "dikemas" : !d.berangkatAt ? "berangkat" : null;
+  if (!berikut) return <Caption1 className="text-fg3">Menunggu sekolah mencatat penerimaan.</Caption1>;
+  return (
+    <Button
+      size="small"
+      appearance="primary"
+      disabled={busy}
+      icon={busy ? <Spinner size="extra-tiny" /> : <CheckmarkCircleRegular />}
+      onClick={() => onCatat(berikut)}
+    >
+      Catat: {LABEL_TAHAP_SPPG[berikut]}
+    </Button>
+  );
+}
+
 // --- Komponen utama ------------------------------------------------------------------
 
 export function SppgDashboard() {
@@ -928,7 +932,8 @@ export function SppgDashboard() {
   const [rating, setRating] = useState<{ rataRata: number | null; jumlah: number } | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [formValue, setFormValue] = useState<MenuFormValue>(() => nilaiFormKosong());
+  const [zonaWaktu, setZonaWaktu] = useState<Tz>("WIB");
+  const [formValue, setFormValue] = useState<MenuFormValue>(() => nilaiFormKosong("WIB"));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -937,13 +942,22 @@ export function SppgDashboard() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"unggah" | "riwayat" | "suara" | "pengaduan">("unggah");
+  const [tab, setTab] = useState<
+    "unggah" | "riwayat" | "bank" | "rencana" | "ahligizi" | "sekolah" | "suara" | "pengaduan"
+  >("unggah");
+  const [tahapBusy, setTahapBusy] = useState<string | null>(null);
   const toast = useAppToast();
 
   useEffect(() => {
     fetch("/api/sppg/menu")
       .then((r) => r.json())
-      .then((d) => setMenuList(d.menu ?? []))
+      .then((d) => {
+        setMenuList(d.menu ?? []);
+        if (d.zonaWaktu && d.zonaWaktu !== "WIB") {
+          setZonaWaktu(d.zonaWaktu);
+          setFormValue((v) => ({ ...v, ...tanggalJamSekarang(TZ_TIMEZONE[d.zonaWaktu as Tz]) }));
+        }
+      })
       .finally(() => setLoading(false));
     fetch("/api/sppg/rating")
       .then((r) => r.json())
@@ -958,7 +972,7 @@ export function SppgDashboard() {
     setError(null);
     setSubmitting(true);
 
-    const res = await fetch("/api/sppg/menu", { method: "POST", body: buildFormData(formValue) });
+    const res = await fetch("/api/sppg/menu", { method: "POST", body: buildFormData(formValue, zonaWaktu) });
     const data = await res.json();
 
     if (!res.ok) {
@@ -968,14 +982,18 @@ export function SppgDashboard() {
     }
 
     setMenuList((prev) => [data.menu, ...prev]);
-    setFormValue(nilaiFormKosong(formValue.sekolahId));
+    setFormValue(nilaiFormKosong(zonaWaktu, formValue.sekolahId));
     setSubmitting(false);
-    toast("Menu terkirim ke sekolah", { body: "Sekolah akan menerima notifikasi untuk konfirmasi." });
+    toast("Menu ditetapkan & dikirim ke sekolah", {
+      body: data.menu.substitusi
+        ? "Tercatat sebagai substitusi dari rencana. Lanjutkan tahapan di tab Riwayat."
+        : "Lanjutkan tahapan (disiapkan, dikemas, berangkat) di tab Riwayat Distribusi.",
+    });
   }
 
   function startEdit(menu: Menu) {
     setEditingId(menu.id);
-    setEditValue(nilaiFormDariMenu(menu));
+    setEditValue(nilaiFormDariMenu(menu, zonaWaktu));
     setRowError(null);
   }
 
@@ -984,7 +1002,7 @@ export function SppgDashboard() {
     setRowBusy(menuId);
     setRowError(null);
 
-    const res = await fetch(`/api/sppg/menu/${menuId}`, { method: "PATCH", body: buildFormData(editValue) });
+    const res = await fetch(`/api/sppg/menu/${menuId}`, { method: "PATCH", body: buildFormData(editValue, zonaWaktu) });
     const data = await res.json();
 
     if (!res.ok) {
@@ -1016,6 +1034,28 @@ export function SppgDashboard() {
     setConfirmDeleteId(null);
     setRowBusy(null);
     toast("Menu dihapus", { intent: "info" });
+  }
+
+  async function catatTahap(distribusiId: string, tahap: TahapSppg) {
+    setTahapBusy(distribusiId);
+    const res = await fetch(`/api/sppg/distribusi/${distribusiId}/tahap`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tahap }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setTahapBusy(null);
+    if (!res.ok) {
+      toast("Gagal mencatat tahapan", { intent: "error", body: data.error });
+      return;
+    }
+    setMenuList((prev) =>
+      prev.map((m) => ({
+        ...m,
+        distribusi: m.distribusi.map((d) => (d.id === distribusiId ? { ...d, ...data.distribusi } : d)),
+      }))
+    );
+    toast(`Tahap tercatat: ${LABEL_TAHAP_SPPG[tahap]}`);
   }
 
   const punyaSekolah = sekolahList.length > 0;
@@ -1055,6 +1095,18 @@ export function SppgDashboard() {
           <Tab value="riwayat" icon={<HistoryRegular />}>
             Riwayat Distribusi
           </Tab>
+          <Tab value="bank" icon={<BookRegular />}>
+            Bank Menu
+          </Tab>
+          <Tab value="rencana" icon={<CalendarMonthRegular />}>
+            Rencana Bulanan
+          </Tab>
+          <Tab value="ahligizi" icon={<ShieldCheckmarkRegular />}>
+            Verifikasi Ahli Gizi
+          </Tab>
+          <Tab value="sekolah" icon={<BuildingMultipleRegular />}>
+            Sekolah Dilayani
+          </Tab>
           <Tab value="suara" icon={<EmojiRegular />}>
             Suara Anak
           </Tab>
@@ -1073,7 +1125,12 @@ export function SppgDashboard() {
                   <MessageBarBody>Belum ada sekolah yang terhubung ke SPPG ini.</MessageBarBody>
                 </MessageBar>
               )}
-              <MenuFormFields value={formValue} onChange={setFormValue} sekolahList={sekolahList} />
+              <MenuFormFields
+                value={formValue}
+                onChange={setFormValue}
+                sekolahList={sekolahList}
+                zonaWaktu={zonaWaktu}
+              />
 
               {error && (
                 <MessageBar layout="multiline" intent="error">
@@ -1157,6 +1214,27 @@ export function SppgDashboard() {
                 >
                   {menu.deskripsi && <Body1 className="text-fg2">{menu.deskripsi}</Body1>}
                   <div className="flex flex-wrap gap-1.5">
+                    {menu.terverifikasiAhliGizi ? (
+                      <Badge appearance="tint" color="success" shape="rounded" icon={<ShieldCheckmarkRegular />}>
+                        Terverifikasi ahli gizi
+                      </Badge>
+                    ) : (
+                      <Badge appearance="tint" color="warning" shape="rounded">
+                        Belum diverifikasi ahli gizi
+                      </Badge>
+                    )}
+                    {menu.substitusi && (
+                      <Tooltip
+                        relationship="description"
+                        content={`Rencana: ${menu.rencanaMenu?.bankMenu.nama ?? "-"}. Alasan: ${labelAlasanSubstitusi(menu.alasanSubstitusi)}`}
+                      >
+                        <Badge appearance="tint" color="warning" shape="rounded">
+                          Substitusi dari rencana
+                        </Badge>
+                      </Tooltip>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
                     {menu.distribusi.map((d) => (
                       <Badge
                         key={d.id}
@@ -1169,6 +1247,29 @@ export function SppgDashboard() {
                       </Badge>
                     ))}
                   </div>
+                  {menu.distribusi.map((d) => (
+                    <Expandable
+                      key={d.id}
+                      summary={`Lacak distribusi${menu.distribusi.length > 1 ? ` · ${d.sekolah.namaSekolah}` : ""}`}
+                      defaultOpen={d.status === "dikirim"}
+                    >
+                      <TrackingDistribusiView
+                        timeZone={TZ_TIMEZONE[zonaWaktu]}
+                        tracking={susunTracking(
+                          d,
+                          menu.substitusi && menu.rencanaMenu
+                            ? {
+                                rencana: menu.rencanaMenu.bankMenu.nama,
+                                aktual: menu.items.map((i) => i.namaMenu).join(", "),
+                                alasan: labelAlasanSubstitusi(menu.alasanSubstitusi),
+                                catatan: menu.catatanSubstitusi,
+                              }
+                            : null
+                        )}
+                        aksi={<AksiTahapSppg d={d} busy={tahapBusy === d.id} onCatat={(t) => catatTahap(d.id, t)} />}
+                      />
+                    </Expandable>
+                  ))}
                   <Expandable summary="Lihat rincian">
                     <RincianMenu menu={menu} />
                   </Expandable>
@@ -1179,6 +1280,10 @@ export function SppgDashboard() {
         </div>
       )}
 
+      {tab === "bank" && <BankMenuSppg />}
+      {tab === "rencana" && <RencanaBulananSppg />}
+      {tab === "ahligizi" && <AhliGiziPanel />}
+      {tab === "sekolah" && <SekolahDilayani />}
       {tab === "suara" && <SuaraAnakSppg />}
 
       {tab === "pengaduan" && (
@@ -1200,7 +1305,9 @@ export function SppgDashboard() {
           </DrawerHeaderTitle>
         </DrawerHeader>
         <DrawerBody>
-          {editValue && <MenuFormFields value={editValue} onChange={setEditValue} sekolahList={sekolahList} />}
+          {editValue && (
+            <MenuFormFields value={editValue} onChange={setEditValue} sekolahList={sekolahList} zonaWaktu={zonaWaktu} />
+          )}
           {rowError && editingId && (
             <MessageBar layout="multiline" intent="error" className="mt-4">
               <MessageBarBody>{rowError}</MessageBarBody>

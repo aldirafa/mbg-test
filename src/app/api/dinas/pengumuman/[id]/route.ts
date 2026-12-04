@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, SPPG_AMAN } from "@/lib/prisma";
 import { kirimNotifikasi } from "@/lib/notifikasi";
 
 // Dinas/Admin menyetujui/menolak pengumuman tindak lanjut sebelum tampil ke anak. Pakar:
@@ -24,7 +24,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Alasan penolakan wajib diisi" }, { status: 400 });
   }
 
-  const p = await prisma.pengumumanTindakLanjut.findUnique({ where: { id }, include: { sppg: true } });
+  const p = await prisma.pengumumanTindakLanjut.findUnique({ where: { id }, include: { sppg: { select: SPPG_AMAN } } });
   if (!p) return NextResponse.json({ error: "Pengumuman tidak ditemukan" }, { status: 404 });
   if (p.status !== "menunggu") return NextResponse.json({ error: "Pengumuman ini sudah diputuskan" }, { status: 409 });
 

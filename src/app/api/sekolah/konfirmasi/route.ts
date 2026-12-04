@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, SPPG_AMAN } from "@/lib/prisma";
 import { checkTriangulasi } from "@/lib/triangulasi";
 import { hitungHasilPenerimaan } from "@/lib/penerimaan";
 
@@ -109,7 +109,7 @@ export async function POST(req: Request) {
 
   const distribusi = await prisma.distribusi.findUnique({
     where: { id: distribusiId },
-    include: { menu: { include: { sppg: true } } },
+    include: { menu: { include: { sppg: { select: SPPG_AMAN } } } },
   });
 
   return NextResponse.json({
