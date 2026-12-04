@@ -49,6 +49,8 @@ import { ProfilAnak } from "@/components/orangtua/profil-anak";
 import { FeedbackAnakRingkas, type FeedbackAnakData } from "@/components/orangtua/feedback-anak-ringkas";
 import { IsiSuaraAnakPendamping } from "@/components/suara-anak/isi-pendamping";
 import type { JenjangBgn } from "@/lib/bgn";
+import type { TrackingDistribusi } from "@/lib/tracking";
+import { InfoPerubahanMenuView, TrackingDistribusiView } from "@/components/tracking-distribusi";
 
 type ChildData = {
   siswa: { id: string; nama: string; kelas: string | null };
@@ -61,6 +63,7 @@ type ChildData = {
     waktuKirim: string | null;
     waktuTerima: string | null;
     hariIni: boolean;
+    tracking?: TrackingDistribusi;
     menu: MenuOrtu & { sppg: { id: string; namaSppg: string } };
   } | null;
   konfirmasi: { statusTerima: string; catatan: string | null } | null;
@@ -245,9 +248,17 @@ export function OrangtuaDashboard() {
                       )}
                     </div>
 
+                    {d?.tracking?.perubahanMenu && <InfoPerubahanMenuView info={d.tracking.perubahanMenu} />}
+
                     {d && menu && (
                       <Expandable summary="Lihat foto & informasi gizi">
                         <MenuDetail menu={menu} jenjang={child.sekolah.jenjang} />
+                      </Expandable>
+                    )}
+
+                    {d?.tracking && (
+                      <Expandable summary="Lacak pengiriman makanan" defaultOpen={d.hariIni && d.status === "dikirim"}>
+                        <TrackingDistribusiView tracking={{ ...d.tracking, perubahanMenu: null }} />
                       </Expandable>
                     )}
 

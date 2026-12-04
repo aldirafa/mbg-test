@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, SPPG_AMAN } from "@/lib/prisma";
+import { trackingDistribusi } from "@/lib/tracking-server";
 
 export async function GET() {
   const session = await auth();
@@ -17,7 +18,14 @@ export async function GET() {
     where: { sekolahId: sekolah.id },
     orderBy: { waktuKirim: "desc" },
     include: {
-      menu: { include: { sppg: true, items: true } },
+      menu: {
+        include: {
+          sppg: { select: SPPG_AMAN },
+          items: true,
+          bankMenu: { select: { nama: true, fotoUrl: true } },
+          rencanaMenu: { select: { bankMenu: { select: { nama: true } } } },
+        },
+      },
       // UT Des 2026: riwayat koreksi (jejak audit) ikut ditampilkan di rincian.
       koreksi: { orderBy: { createdAt: "desc" } },
     },
@@ -25,7 +33,8 @@ export async function GET() {
   });
 
   return NextResponse.json({
-    distribusi,
+    // Tema D: tracking tahapan + info perubahan menu ikut dikirim.
+    distribusi: distribusi.map((d) => ({ ...d, tracking: trackingDistribusi(d, d.menu) })),
     // Konteks buat preview klasifikasi keterlambatan di form (dihitung ulang di server).
     jadwal: {
       pagi: sekolah.jadwalTerimaPagi,

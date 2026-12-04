@@ -33,6 +33,7 @@ import {
   HistoryRegular,
   SaveRegular,
   SendRegular,
+  FoodRegular,
   ShareRegular,
   VehicleTruckProfileRegular,
 } from "@fluentui/react-icons";
@@ -42,6 +43,8 @@ import { SectionCard } from "@/components/ui/section-card";
 import { StatusChip } from "@/components/ui/status-chip";
 import { useAppToast } from "@/components/ui/toast";
 import { useDraft } from "@/components/ui/use-draft";
+import { TrackingDistribusiView } from "@/components/tracking-distribusi";
+import type { TrackingDistribusi } from "@/lib/tracking";
 import { RingkasanGiziSiklus } from "@/components/gizi-siklus-summary";
 import { CHECKLIST_BGN } from "@/lib/bgn-checklist";
 import { TZ_TIMEZONE, isoKeTanggalJam, tanggalJamSekarang, tanggalJamTzKeIso } from "@/lib/waktu";
@@ -96,6 +99,9 @@ export type DistribusiSekolah = {
   checklistBgn: Record<string, boolean> | null;
   catatan: string | null;
   koreksi: KoreksiData[];
+  dibagikanAt?: string | null;
+  // Tema D: lacak tahapan distribusi + info perubahan menu.
+  tracking?: TrackingDistribusi;
   menu: {
     tanggal: string;
     deskripsi: string | null;
@@ -645,6 +651,19 @@ export function KartuDistribusi({
     await onBerubah();
   }
 
+  async function tandaiDibagikan() {
+    setBusy(true);
+    const res = await fetch(`/api/sekolah/distribusi/${d.id}/dibagikan`, { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      toast("Gagal menandai", { intent: "error", body: data.error });
+      return;
+    }
+    toast("Ditandai sudah dibagikan ke anak", { intent: "success" });
+    await onBerubah();
+  }
+
   async function generatePesan() {
     const res = await fetch(`/api/sekolah/pesan-harian?distribusiId=${d.id}`);
     const data = await res.json();
@@ -711,6 +730,22 @@ export function KartuDistribusi({
       <Expandable summary="Lihat rincian menu">
         <RincianMenu d={d} jenjang={jenjang} />
       </Expandable>
+
+      {d.tracking && (
+        <Expandable summary="Lacak pengiriman" defaultOpen={d.status !== "dikirim" && !d.dibagikanAt}>
+          <TrackingDistribusiView
+            tracking={d.tracking}
+            timeZone={TZ_TIMEZONE[zona]}
+            aksi={
+              d.status !== "dikirim" && !d.dibagikanAt ? (
+                <Button size="small" appearance="primary" icon={<FoodRegular />} disabled={busy} onClick={tandaiDibagikan}>
+                  Sudah dibagikan ke anak
+                </Button>
+              ) : undefined
+            }
+          />
+        </Expandable>
+      )}
 
       {d.status === "dikirim" && (
         <div className="flex flex-col gap-4">

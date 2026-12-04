@@ -3,10 +3,11 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { TZ_OFFSET } from "@/lib/waktu";
 
-// Kalender menu REALISASI per bulan buat orang tua (UT Des 2026: orang tua yg bekerja gak
-// sempat cek tiap hari -> butuh tampilan bulanan). Ini menu yg benar-benar dikirim SPPG ke
-// sekolah anak; menu RENCANA/siklus bulanan belum ada datanya -- dibangun bareng bank menu
-// di Tema D (lihat README). Query: ?bulan=1-12&tahun=YYYY (default bulan berjalan, WIB).
+// Kalender menu bulanan buat orang tua (UT Des 2026: orang tua yg bekerja gak sempat cek
+// tiap hari -> butuh tampilan bulanan). Tema D: menu RENCANA (dari rencana bulanan SPPG)
+// ditampilkan berdampingan dgn REALISASI (menu yg benar-benar dikirim) + substitusi &
+// alasannya, supaya ortu bisa membandingkan. Query: ?bulan=1-12&tahun=YYYY (default
+// bulan berjalan, WIB).
 export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user || session.user.role !== "orangtua") {
@@ -15,7 +16,14 @@ export async function GET(req: Request) {
 
   const orangtua = await prisma.orangtua.findUnique({
     where: { userId: session.user.id },
-    include: { siswa: { select: { sekolahId: true, sekolah: { select: { namaSekolah: true, jenjang: true } } } } },
+    include: {
+      siswa: {
+        select: {
+          sekolahId: true,
+          sekolah: { select: { namaSekolah: true, jenjang: true, jenjangList: true, sppgId: true } },
+        },
+      },
+    },
   });
   if (!orangtua) {
     return NextResponse.json({ error: "Data orangtua tidak ditemukan untuk akun ini" }, { status: 404 });
@@ -51,6 +59,12 @@ export async function GET(req: Request) {
           nomorMenu: true,
           fotoUrl: true,
           deskripsi: true,
+          substitusi: true,
+          alasanSubstitusi: true,
+          catatanSubstitusi: true,
+          terverifikasiAhliGizi: true,
+          bankMenu: { select: { nama: true, fotoUrl: true } },
+          rencanaMenu: { select: { bankMenu: { select: { nama: true } } } },
           items: {
             select: {
               id: true,
@@ -70,5 +84,41 @@ export async function GET(req: Request) {
 
   const sekolah = Object.fromEntries(orangtua.siswa.map((s) => [s.sekolahId, s.sekolah]));
 
-  return NextResponse.json({ bulan, tahun, sekolah, distribusi });
+  // Rencana bulanan SPPG yg melayani sekolah anak (tanggal disimpan sbg @db.Date).
+  const sppgIds = [...new Set(orangtua.siswa.map((s) => s.sekolah.sppgId))];
+  const rencanaRaw = await prisma.rencanaMenu.findMany({
+    where: {
+      sppgId: { in: sppgIds },
+      tanggal: { gte: new Date(Date.UTC(tahun, bulan - 1, 1)), lt: new Date(Date.UTC(tahun, bulan, 1)) },
+    },
+    orderBy: [{ tanggal: "asc" }, { untukWaktu: "asc" }],
+    select: {
+      sppgId: true,
+      tanggal: true,
+      untukWaktu: true,
+      jenjang: true,
+      bankMenu: { select: { nama: true, fotoUrl: true, items: { select: { namaMenu: true } } } },
+    },
+  });
+  // Pasangkan rencana ke tiap sekolah anak (jenjang rencana harus terdaftar di sekolah, atau umum).
+  const rencana = orangtua.siswa.flatMap((s) =>
+    rencanaRaw
+      .filter(
+        (r) =>
+          r.sppgId === s.sekolah.sppgId &&
+          (r.jenjang === null || r.jenjang === s.sekolah.jenjang || s.sekolah.jenjangList.includes(r.jenjang))
+      )
+      .map((r) => ({
+        sekolahId: s.sekolahId,
+        tanggal: r.tanggal.toISOString().slice(0, 10),
+        untukWaktu: r.untukWaktu,
+        jenjang: r.jenjang,
+        nama: r.bankMenu.nama,
+        fotoUrl: r.bankMenu.fotoUrl,
+        items: r.bankMenu.items.map((i) => i.namaMenu),
+      }))
+  );
+  const unik = [...new Map(rencana.map((r) => [`${r.sekolahId}|${r.tanggal}|${r.untukWaktu}|${r.jenjang}`, r])).values()];
+
+  return NextResponse.json({ bulan, tahun, sekolah, distribusi, rencana: unik });
 }

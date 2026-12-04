@@ -26,6 +26,12 @@ export async function GET() {
           jenjangList: true,
           _count: { select: { siswa: { where: { persetujuanOrangtua: { bersedia: false } } } } },
           jumlahSiswa: true,
+          // Tema D: info relasi sekolah dilayani (tab "Sekolah Dilayani").
+          jadwalTerimaPagi: true,
+          jadwalTerimaSiang: true,
+          zonaWaktu: true,
+          kabupatenKota: true,
+          provinsi: true,
           disabilitasData: true,
           alergiData: true,
           kebutuhanKhususDiubahOleh: true,

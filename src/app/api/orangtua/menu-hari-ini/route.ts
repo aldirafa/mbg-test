@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isoKeTanggalJam, TZ_TIMEZONE } from "@/lib/waktu";
 import { sudahMengisi, targetPenilaian } from "@/lib/suara-anak-server";
+import { DISTRIBUSI_TRACKING_SELECT, MENU_PERUBAHAN_SELECT, trackingDistribusi } from "@/lib/tracking-server";
 
 // Beranda portal orang tua: per anak -> menu terbaru sekolahnya (item + gizi + foto),
 // konfirmasi orang tua, & status persetujuan. UT Des 2026: menu harian jadi info utama &
@@ -32,11 +33,10 @@ export async function GET() {
         orderBy: { waktuKirim: "desc" },
         select: {
           id: true,
-          status: true,
-          waktuKirim: true,
-          waktuTerima: true,
+          ...DISTRIBUSI_TRACKING_SELECT,
           menu: {
             select: {
+              ...MENU_PERUBAHAN_SELECT,
               tanggal: true,
               untukWaktu: true,
               jenjang: true,
@@ -87,7 +87,14 @@ export async function GET() {
         suaraAnak,
         sekolah: { namaSekolah: siswa.sekolah.namaSekolah, jenjang: siswa.sekolah.jenjang },
         bersedia: siswa.persetujuanOrangtua?.bersedia ?? null,
-        distribusi: distribusi ? { ...distribusi, hariIni: tanggalKirimWib === hariIniWib } : null,
+        distribusi: distribusi
+          ? {
+              ...distribusi,
+              hariIni: tanggalKirimWib === hariIniWib,
+              // Tema D: lacak tahapan + info perubahan menu (rencana vs aktual).
+              tracking: trackingDistribusi(distribusi, distribusi.menu),
+            }
+          : null,
         konfirmasi,
       };
     })

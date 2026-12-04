@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 const bodySchema = z.object({
   provinsi: z.string().optional(),
   kabupatenKota: z.string().optional(),
+  // Tema D (UT Des 2026): zona waktu SPPG diatur Dinas sesuai lokasi, dikunci di form SPPG.
+  zonaWaktu: z.enum(["WIB", "WITA", "WIT"]).optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -25,13 +27,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "SPPG tidak ditemukan" }, { status: 404 });
   }
 
-  const { provinsi, kabupatenKota } = parsed.data;
+  const { provinsi, kabupatenKota, zonaWaktu } = parsed.data;
 
   const updated = await prisma.sppg.update({
     where: { id },
+    select: { id: true, namaSppg: true, provinsi: true, kabupatenKota: true, zonaWaktu: true },
     data: {
       ...(provinsi !== undefined ? { provinsi: provinsi || null } : {}),
       ...(kabupatenKota !== undefined ? { kabupatenKota: kabupatenKota || null } : {}),
+      ...(zonaWaktu ? { zonaWaktu } : {}),
     },
   });
 

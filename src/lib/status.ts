@@ -3,7 +3,7 @@
 // maknanya pada seluruh portal"). SATU sumber label & definisi buat Sekolah, SPPG, Orang
 // Tua, & Dinas -- komponen <StatusBadge>/<KamusStatus> baca dari sini.
 
-export type JenisStatus = "distribusi" | "pengaduan" | "flag" | "koreksi";
+export type JenisStatus = "distribusi" | "pengaduan" | "flag" | "koreksi" | "bankMenu";
 
 export type DefinisiStatus = {
   label: string;
@@ -149,6 +149,53 @@ export const KAMUS_STATUS: Record<JenisStatus, { judul: string; satuan: string; 
         definisi: "Dinas menolak. Data penerimaan tidak berubah.",
         pemicu: "Dinas menolak koreksi.",
         oleh: "Dinas",
+        warna: "danger",
+      },
+    },
+  },
+  // Tema D (UT Des 2026): status bank menu -- label & keterangan dari jawaban tim.
+  bankMenu: {
+    judul: "Status bank menu",
+    satuan: "1 menu di bank menu SPPG",
+    status: {
+      draft: {
+        label: "Draft",
+        tahap: "proses",
+        definisi: "Menu sedang disusun SPPG.",
+        pemicu: "SPPG menyimpan menu baru atau mengubahnya.",
+        oleh: "SPPG",
+        warna: "subtle",
+      },
+      menunggu_verifikasi: {
+        label: "Menunggu verifikasi",
+        tahap: "proses",
+        definisi: "Usulan dikirim ke ahli gizi.",
+        pemicu: "SPPG mengajukan menu (foto referensi & item gizi lengkap).",
+        oleh: "SPPG",
+        warna: "warning",
+      },
+      revisi: {
+        label: "Revisi",
+        tahap: "proses",
+        definisi: "Ada komponen yang harus diperbaiki.",
+        pemicu: "Ahli gizi meminta revisi beserta catatannya.",
+        oleh: "Ahli gizi",
+        warna: "warning",
+      },
+      disetujui: {
+        label: "Disetujui",
+        tahap: "hasil",
+        definisi: "Menu disetujui dan masuk bank menu.",
+        pemicu: "Ahli gizi menyetujui.",
+        oleh: "Ahli gizi",
+        warna: "success",
+      },
+      ditolak: {
+        label: "Ditolak",
+        tahap: "hasil",
+        definisi: "Menu tidak disetujui. Alasannya ada di catatan ahli gizi.",
+        pemicu: "Ahli gizi menolak beserta alasannya.",
+        oleh: "Ahli gizi",
         warna: "danger",
       },
     },

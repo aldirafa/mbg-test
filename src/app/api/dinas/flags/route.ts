@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { prisma, SPPG_AMAN } from "@/lib/prisma";
 
 // Daftar flag hasil job triangulasi (Fase 5) buat dashboard Dinas/Admin.
 export async function GET() {
@@ -15,7 +15,7 @@ export async function GET() {
       distribusi: {
         include: {
           sekolah: true,
-          menu: { include: { sppg: true } },
+          menu: { include: { sppg: { select: SPPG_AMAN } } },
         },
       },
     },
