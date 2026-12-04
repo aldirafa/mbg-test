@@ -168,3 +168,37 @@ export async function kirimNotifikasi(
     }
   });
 }
+
+// --- UT Des 2026 (Tema E): kirim ke KONTAK di luar akun aplikasi -----------------------
+// Kepala sekolah (eskalasi kepatuhan) & instansi (alert insiden: Puskesmas, Dinkes,
+// Disdik, BGN, SPPG). Cuma kanal eksternal (email/WA) -- mereka gak punya lonceng in-app.
+// Mengembalikan kanal yg AKAN dicoba per kontak (buat jejak/audit); pengirimannya tetap
+// lewat after() & kegagalan cuma di-log.
+export type KontakEksternal = { nama: string; email?: string | null; noWa?: string | null };
+export type HasilKirimKontak = { nama: string; kanal: ("email" | "whatsapp")[] };
+
+export function kirimKeKontak(kontak: KontakEksternal[], pesan: { judul: string; isi: string; tautan?: string }) {
+  const kanal = statusKanal();
+  const rencana = kontak.map((k) => {
+    const email = k.email?.trim() && kanal.email && emailBisaDikirim(k.email.trim()) ? k.email.trim() : null;
+    const nomor = k.noWa && kanal.wa ? normalisasiNomorWa(k.noWa) : null;
+    return { k, email, nomor };
+  });
+  const hasil: HasilKirimKontak[] = rencana.map(({ k, email, nomor }) => ({
+    nama: k.nama,
+    kanal: [...(email ? (["email"] as const) : []), ...(nomor ? (["whatsapp"] as const) : [])],
+  }));
+  const adaYgDikirim = rencana.some((r) => r.email || r.nomor);
+  if (adaYgDikirim) {
+    after(async () => {
+      const tugas: Promise<unknown>[] = [];
+      for (const { email, nomor } of rencana) {
+        if (email && kanal.email) tugas.push(kirimEmail(kanal.email, email, pesan.judul, pesan.isi, pesan.tautan));
+        if (nomor && kanal.wa) tugas.push(kirimWa(kanal.wa, nomor, pesan.judul, pesan.isi));
+      }
+      const r = await Promise.allSettled(tugas);
+      for (const h of r) if (h.status === "rejected") console.error("[notifikasi] Gagal kirim ke kontak:", h.reason);
+    });
+  }
+  return hasil;
+}

@@ -74,6 +74,29 @@ kapasitas infrastruktur produksi.
    sekolah dan orang tua (termasuk no. WA ortu yang tidak ditampilkan). Sekarang hanya field yang
    dipakai dan dibatasi 100 terbaru.
 
+## Tambahan Tema E: dashboard indikator (4 Des 2026)
+
+Lingkungannya sama dengan uji di atas: 50 pengguna serentak, 10 detik per skenario, data seed + data
+E2E (1–2 sekolah).
+
+| Skenario | req/detik | p50 | p95 | p99 | Gagal |
+|---|---|---|---|---|---|
+| Dinas: indikator harian | 221 | 227 ms | 270 ms | 293 ms | 0% |
+| Dinas: indikator bulanan | 209 | 241 ms | 292 ms | 320 ms | 0% |
+| Dinas: capaian antarwilayah (setahun) | 240 | 212 ms | 237 ms | 245 ms | 0% |
+| Dinas: kepatuhan sekolah | 219 | 225 ms | 333 ms | 410 ms | 0% |
+| Publik: indikator bulanan | 349 | 144 ms | 183 ms | 204 ms | 0% |
+
+**Catatan:** angka di atas didapat dengan data yang sangat sedikit, jadi belum mencerminkan beban
+dengan data sungguhan. Indikator dihitung di aplikasi dari baris distribusi dalam periode yang
+dipilih. Untuk skala kabupaten (ratusan sekolah × 20 hari layanan ≈ ribuan baris per bulan) cara ini
+masih wajar. Untuk skala provinsi/nasional, tab antarwilayah "Setahun" perlu salah satu dari:
+- agregasi di SQL (`GROUP BY`);
+- tabel ringkasan harian;
+- cache (misalnya `unstable_cache` 5–15 menit), terutama untuk halaman publik.
+
+Usulan: uji ulang dengan data sintetis 500 sekolah × 1 tahun sebelum dipakai lintas kabupaten.
+
 ## Belum diuji
 
 - Unggah foto berukuran besar serentak (bergantung kapasitas Supabase Storage).

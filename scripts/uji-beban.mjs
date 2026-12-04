@@ -106,6 +106,12 @@ const skenario = [
   ["Sekolah: daftar distribusi", () => fetch(`${BASE}/api/sekolah/distribusi`, { headers: { Cookie: sekolah } })],
   ["Dinas: statistik bulanan", () => fetch(`${BASE}/api/dinas/analitik`, { headers: { Cookie: dinas } })],
   ["Publik: transparansi", () => fetch(`${BASE}/api/publik/stats`)],
+  // Tema E: dashboard indikator 3 tab + panel kepatuhan (agregasi terberat).
+  ["Dinas: indikator harian", () => fetch(`${BASE}/api/dinas/dashboard?tab=harian`, { headers: { Cookie: dinas } })],
+  ["Dinas: indikator bulanan", () => fetch(`${BASE}/api/dinas/dashboard?tab=bulanan`, { headers: { Cookie: dinas } })],
+  ["Dinas: capaian antarwilayah (setahun)", () => fetch(`${BASE}/api/dinas/dashboard?tab=wilayah&triwulan=0`, { headers: { Cookie: dinas } })],
+  ["Dinas: kepatuhan sekolah", () => fetch(`${BASE}/api/dinas/kepatuhan`, { headers: { Cookie: dinas } })],
+  ["Publik: indikator bulanan", () => fetch(`${BASE}/api/publik/stats?tab=bulanan`)],
   [
     "Suara Anak: kirim (tulis DB)",
     (i) =>

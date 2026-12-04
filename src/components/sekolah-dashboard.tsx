@@ -12,6 +12,7 @@ import {
   ErrorCircleRegular,
   FoodRegular,
   PersonCircleRegular,
+  PeopleAddRegular,
   StarRegular,
 } from "@fluentui/react-icons";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -27,6 +28,9 @@ import { KamusStatus } from "@/components/ui/status-chip";
 import { KartuDistribusi, type DistribusiSekolah, type JadwalSekolah } from "@/components/sekolah/kartu-distribusi";
 import { SuaraAnakSekolah } from "@/components/sekolah/suara-anak-sekolah";
 import { AnakTidakIkutCard, RegistrasiSekolahCard, type ProfilSekolahData } from "@/components/sekolah/profil-sekolah";
+import { KontakKepsekCard } from "@/components/sekolah/kontak-kepsek";
+import { BannerKepatuhan } from "@/components/sekolah/banner-kepatuhan";
+import { ImporSiswa } from "@/components/impor-siswa";
 import { infoStatus } from "@/lib/status";
 import type { JenjangBgn } from "@/lib/bgn";
 
@@ -91,6 +95,8 @@ export function SekolahDashboard() {
         <StatTile label={infoStatus("distribusi", "bermasalah").label} value={bermasalah.length} icon={<ErrorCircleRegular />} tone="danger" />
         <StatTile label={infoStatus("distribusi", "diterima").label} value={diterima.length} icon={<CheckmarkCircleRegular />} tone="success" />
       </div>
+
+      <BannerKepatuhan muatUlangKey={list} onBuka={(t) => setTab(t)} />
 
       <div className="overflow-x-auto rounded-fluent-l bg-bg1 px-1 shadow-sm">
         <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as TabValue)} size="large">
@@ -181,9 +187,19 @@ export function SekolahDashboard() {
           <div className="flex flex-col gap-4">
             {profil && <RegistrasiSekolahCard data={profil} />}
             {profil && <AnakTidakIkutCard data={profil} />}
+            {profil && <KontakKepsekCard key={JSON.stringify(profil.kepalaSekolah ?? null)} awal={profil.kepalaSekolah} onSimpan={loadProfil} />}
             <LokasiSekolahCard />
           </div>
-          <SekolahKebutuhanKhususForm />
+          <div className="flex flex-col gap-4">
+            <SekolahKebutuhanKhususForm />
+            <SectionCard
+              title="Impor Data Siswa"
+              description="Dari file ekspor Dapodik (Excel/CSV). Siswa yang sudah ada diperbarui berdasarkan NISN."
+              icon={<PeopleAddRegular />}
+            >
+              <ImporSiswa endpoint="/api/sekolah/siswa/impor" onTersimpan={loadProfil} />
+            </SectionCard>
+          </div>
         </div>
       )}
 

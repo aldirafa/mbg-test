@@ -821,3 +821,83 @@ Jawaban tim: `RESPON_PERTANYAAN_ALDIAN.docx`. Default kebijakan & pertanyaan lan
 **Kolom & tabel Prisma baru -- WAJIB `npx prisma generate && npx prisma db push` lokal.**
 - SQL: `docs/migrasi/2026-12-tema-d-sppg.sql` (jalankan setelah migrasi Tema C).
 - Seed menambahkan 3 contoh bank menu yang sudah disetujui.
+
+### Hasil Usability Testing Des 2026 -- Tema E: Dashboard Dinas
+
+Jawaban tim: `RESPON_PERTANYAAN_ALDIAN.docx`. Default kebijakan & pertanyaan lanjutan:
+**`docs/pertanyaan-tim-tema-e.md`**.
+
+**Dashboard indikator 3 tab** (tab **Indikator**, `src/components/dinas/dashboard-indikator.tsx`):
+- Tab *Harian*, *Bulanan*, dan *Capaian & tren antarwilayah*. Isinya indikator resmi dari tim,
+  ditulis apa adanya (definisi, periode, satuan, sumber data) di `src/lib/indikator.ts`, plus cara
+  sistem menghitungnya (`rumus`). Tombol ⓘ di tiap kartu/grafik menampilkan definisinya.
+- Perhitungan ada di `src/lib/indikator-server.ts`, endpoint `GET /api/dinas/dashboard?tab=...`.
+- Filter provinsi / kabupaten-kota / jenjang. Statistik bulanan lama tetap ada di bawah tab Bulanan.
+- Grafik SVG tanpa library (`src/components/ui/grafik.tsx`), dengan aturan:
+  - satu warna seri (`--viz-series-1`, dicek di mode terang & gelap);
+  - tooltip saat hover dan tampilan tabel untuk tiap grafik;
+  - perbandingan antarwilayah memakai batang horizontal + tabel;
+  - lebar mengikuti layar, jadi teks tetap terbaca di HP.
+
+**Kepatuhan pengisian & pengingat berjenjang** (`src/lib/kepatuhan.ts`, `src/lib/kepatuhan-server.ts`):
+- Batas pengisian:
+  - Konfirmasi penerimaan paling lambat **2 jam setelah perkiraan tiba** (jadwal sekolah; kalau
+    tidak ada, jam berangkat/kirim SPPG).
+  - Refleksi mingguan paling lambat **Senin 12.00** waktu sekolah.
+- Status per sekolah: **Lengkap / Belum diisi / Terlambat** (`KAMUS_STATUS.kepatuhan`). Tujuannya agar
+  laporan yang kosong tidak terbaca sebagai "tidak ada masalah".
+  - Dinas: tab **Kepatuhan**.
+  - Sekolah: banner di portal.
+- Eskalasi pengingat:
+  - Begitu terlambat: operator sekolah.
+  - Lewat 24 jam: **kepala sekolah** (email/WA, kontaknya diisi sekolah di tab Profil).
+  - Lewat 48 jam: **Dinas**.
+- Tiap level dikirim sekali saja (`PengingatKepatuhan`, unik per jenis+ref+level).
+
+**Pengingat dijalankan tiap jam lewat GitHub Actions** (`.github/workflows/kepatuhan.yml`), karena
+Vercel Hobby cuma boleh cron harian. Workflow memanggil `POST /api/cron/kepatuhan` dengan header
+`Authorization: Bearer <CRON_SECRET>`. Tanpa `CRON_SECRET` di server, endpoint menjawab 503. Kalau
+secret salah, jawabannya 401. Pengaturan:
+1. Buat secret acak, misalnya `openssl rand -hex 32`.
+2. Simpan sebagai env **`CRON_SECRET`** di Vercel (Production; Preview kalau perlu), lalu redeploy.
+3. Simpan juga di GitHub → Settings → Secrets and variables → Actions:
+   - **`CRON_SECRET`** (nilai yang sama);
+   - **`APP_URL`**, misalnya `https://mbg-test.vercel.app` (tanpa garis miring di akhir).
+4. Uji dari tab Actions → "Pengingat kepatuhan" → *Run workflow*.
+
+**Alert insiden keamanan pangan** (`src/lib/alert-insiden.ts`):
+- Saat insiden dilaporkan (oleh sekolah, orang tua, atau anak), alert **Laporan awal** langsung
+  dikirim ke:
+  - akun Dinas dan SPPG (di aplikasi);
+  - WA SPPG;
+  - **Kontak Instansi** aktif di wilayah sekolah. Puskesmas, Dinkes, Disdik dan BGN dikelola di
+    Pengelolaan → *Kontak Instansi*. Kontak tanpa wilayah menerima semua alert.
+- Isi alert:
+  - sekolah & lokasi, waktu, jenis;
+  - jumlah terdampak (field opsional di form insiden);
+  - status;
+  - siapa yang menindaklanjuti.
+- Saat Dinas memverifikasi insiden, **tingkat keparahan wajib diisi** (ringan/sedang/berat). Status
+  insiden berubah jadi **Terkonfirmasi** dan alert kedua dikirim.
+- Jejak penerima & kanal tersimpan di `AlertInsiden` dan tampil di panel **Alert Insiden** di atas
+  Dashboard Dinas.
+
+**Impor siswa Excel/CSV** (`src/lib/impor-siswa.ts`, `src/components/impor-siswa.tsx`):
+- Bisa dari sekolah (tab Profil) atau Dinas (Pengelolaan, pilih sekolah).
+- Format mengikuti ekspor peserta didik Dapodik: header boleh diawali baris judul. Kolom yang dibaca
+  hanya *Nama*, *NISN* (atau *NIPD*), dan *Rombel Saat Ini*/Kelas.
+- Alur: pratinjau → laporan baris bermasalah (NISN bukan 10 digit, ganda, nama kosong, terdaftar di
+  sekolah lain) → simpan baris yang valid. Siswa yang sudah ada diperbarui berdasarkan NISN.
+- CSV boleh memakai `,` atau `;`. Template bisa diunduh.
+- Data orang tua **tidak** diimpor; sesuai jawaban tim, data itu diverifikasi sekolah.
+
+**Transparansi publik:**
+- Indikator 3 tab yang sama dalam bentuk agregat (`/api/publik/stats?tab=...`).
+- Ringkasan per sekolah hanya berisi nama, wilayah, porsi, dan ketepatan.
+- Agregat tindak lanjut pengaduan: diterima / diproses / selesai.
+- Insiden yang ditampilkan **hanya yang sudah terkonfirmasi**.
+- Tidak ada nama siswa/ortu, isi laporan, atau klaim sanksi.
+
+**Kolom & tabel Prisma baru -- WAJIB `npx prisma generate && npx prisma db push` lokal.**
+- SQL: `docs/migrasi/2026-12-tema-e-dinas.sql` (jalankan setelah migrasi Tema D).
+- Dependensi baru: `read-excel-file` (parsing .xlsx di browser).

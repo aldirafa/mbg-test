@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { kirimNotifikasi } from "@/lib/notifikasi";
+import { kirimAlertInsiden } from "@/lib/alert-insiden";
 import { formatNomorTiket } from "@/lib/pengaduan";
 import { TRANSISI_PENGADUAN, infoStatus } from "@/lib/status";
 
@@ -17,6 +18,10 @@ const bodySchema = z
     status: z.enum(["diverifikasi", "ditindaklanjuti", "selesai", "tidak_terbukti"]).optional(),
     majuStatus: z.boolean().optional(),
     tanggapan: z.string().trim().max(2000).optional(),
+    // Tema E (insiden): tingkat keparahan wajib saat dikonfirmasi; jumlah terdampak boleh
+    // dikoreksi Dinas.
+    tingkatKeparahan: z.enum(["ringan", "sedang", "berat"]).optional(),
+    jumlahTerdampak: z.number().int().min(0).max(100000).nullable().optional(),
   })
   .default({ majuStatus: true });
 
@@ -62,7 +67,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "Isi tanggapan berisi alasan laporan tidak terbukti." }, { status: 400 });
   }
   const tanggapanBerubah = tanggapan !== undefined && tanggapan !== (pengaduan.tanggapan ?? "");
-  if (!tujuan && !tanggapanBerubah) {
+  // Tema E: insiden "Laporan awal" -> "Terkonfirmasi" saat Dinas memverifikasi (status
+  // diverifikasi). Tingkat keparahan wajib ditetapkan, lalu alert kedua dikirim.
+  const insiden = pengaduan.jenis === "insiden";
+  const konfirmasiInsiden = insiden && tujuan === "diverifikasi" && !pengaduan.terkonfirmasiAt;
+  const { tingkatKeparahan, jumlahTerdampak } = parsed.data;
+  if (konfirmasiInsiden && !tingkatKeparahan && !pengaduan.tingkatKeparahan) {
+    return NextResponse.json(
+      { error: "Tetapkan tingkat keparahan insiden (ringan/sedang/berat) sebelum mengonfirmasi." },
+      { status: 400 }
+    );
+  }
+  const dataInsiden = insiden
+    ? {
+        ...(tingkatKeparahan ? { tingkatKeparahan } : {}),
+        ...(jumlahTerdampak !== undefined ? { jumlahTerdampak } : {}),
+        ...(konfirmasiInsiden ? { terkonfirmasiAt: new Date() } : {}),
+      }
+    : {};
+  if (!tujuan && !tanggapanBerubah && Object.keys(dataInsiden).length === 0) {
     return NextResponse.json({ pengaduan });
   }
 
@@ -71,8 +94,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     data: {
       ...(tujuan ? { status: tujuan as "diverifikasi" | "ditindaklanjuti" | "selesai" | "tidak_terbukti" } : {}),
       ...(tanggapanBerubah ? { tanggapan: tanggapan || null } : {}),
+      ...dataInsiden,
     },
   });
+  if (konfirmasiInsiden) await kirimAlertInsiden(id, "terkonfirmasi");
 
   const pelapor = pengaduan.orangtua?.userId ?? pengaduan.sekolah?.userId;
   if (pelapor) {

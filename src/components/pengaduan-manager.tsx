@@ -7,6 +7,7 @@ import {
   Button,
   Caption1,
   Field,
+  Input,
   Skeleton,
   SkeletonItem,
   Spinner,
@@ -26,6 +27,8 @@ import { useAppToast } from "@/components/ui/toast";
 import { StatusChip } from "@/components/ui/status-chip";
 import { STATUS_PENGADUAN_TERTUTUP, TRANSISI_PENGADUAN } from "@/lib/status";
 import { formatTanggalPendek } from "@/lib/format";
+import { Select } from "@/components/ui/select";
+import { LABEL_KEPARAHAN, tahapInsiden } from "@/lib/insiden";
 import {
   LABEL_PENANGGUNG_JAWAB,
   formatNomorTiket,
@@ -47,6 +50,10 @@ type PengaduanItem = {
   kategori: string | null;
   penanggungJawab: PenanggungJawab | null;
   tanggapan: string | null;
+  // Tema E (insiden)
+  jumlahTerdampak?: number | null;
+  tingkatKeparahan?: "ringan" | "sedang" | "berat" | null;
+  terkonfirmasiAt?: string | null;
   sekolah?: { namaSekolah: string } | null;
   orangtua?: { nama: string } | null;
   sppg?: { namaSppg: string } | null;
@@ -68,8 +75,17 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
   const toast = useAppToast();
   const aksi = TRANSISI_PENGADUAN[p.status] ?? [];
   const insiden = p.jenis === "insiden";
+  // Tema E: insiden "Laporan awal" -> "Terkonfirmasi" saat diverifikasi; keparahan wajib.
+  const perluKonfirmasi = insiden && !p.terkonfirmasiAt;
+  const [keparahan, setKeparahan] = useState<"ringan" | "sedang" | "berat" | null>(p.tingkatKeparahan ?? null);
+  const [terdampak, setTerdampak] = useState(p.jumlahTerdampak != null ? String(p.jumlahTerdampak) : "");
 
-  async function patch(body: { status?: string; tanggapan?: string }) {
+  async function patch(body: {
+    status?: string;
+    tanggapan?: string;
+    tingkatKeparahan?: string;
+    jumlahTerdampak?: number | null;
+  }) {
     setBusy(true);
     const res = await fetch(`/api/dinas/pengaduan/${p.id}`, {
       method: "PATCH",
@@ -77,11 +93,14 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
       body: JSON.stringify(body),
     });
     if (res.ok) {
-      toast("Pengaduan diperbarui", { body: "Pelapor mendapat notifikasi." });
+      toast(body.tingkatKeparahan && perluKonfirmasi ? "Insiden dikonfirmasi" : "Pengaduan diperbarui", {
+        body: body.tingkatKeparahan && perluKonfirmasi ? "Alert kedua dikirim ke instansi terkait." : "Pelapor mendapat notifikasi.",
+      });
       setEdit(false);
       await onBerubah();
     } else {
-      toast("Gagal memperbarui pengaduan", { intent: "error" });
+      const d = await res.json().catch(() => ({}));
+      toast(d.error ?? "Gagal memperbarui pengaduan", { intent: "error" });
     }
     setBusy(false);
   }
@@ -106,6 +125,12 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
               Insiden
             </Badge>
           )}
+          {insiden && <StatusChip jenis="insiden" status={tahapInsiden({ terkonfirmasiAt: p.terkonfirmasiAt ?? null })} />}
+          {insiden && p.tingkatKeparahan && (
+            <Badge appearance="tint" color="danger" shape="rounded">
+              {LABEL_KEPARAHAN[p.tingkatKeparahan]}
+            </Badge>
+          )}
           <StatusChip jenis="pengaduan" status={p.status} />
         </span>
       </div>
@@ -116,6 +141,9 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
           <PersonRegular /> {p.siswa.nama}
           {p.siswa.kelas ? ` · ${p.siswa.kelas}` : ""} · {p.siswa.sekolah.namaSekolah}
         </Caption1>
+      )}
+      {insiden && p.jumlahTerdampak != null && (
+        <Caption1 className="text-fg2">Jumlah terdampak (dilaporkan): {p.jumlahTerdampak} anak</Caption1>
       )}
       {p.penanggungJawab && (
         <Caption1 className="text-fg3">Penanggung jawab: {LABEL_PENANGGUNG_JAWAB[p.penanggungJawab]}</Caption1>
@@ -150,6 +178,26 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
         )
       )}
 
+      {!edit && perluKonfirmasi && aksi.includes("diverifikasi") && (
+        <div className="grid grid-cols-1 gap-2 rounded-fluent-m bg-bg2 p-2 sm:grid-cols-2">
+          <Field label="Tingkat keparahan" required>
+            <Select
+              aria-label="Tingkat keparahan"
+              value={keparahan}
+              onChange={setKeparahan}
+              options={(["ringan", "sedang", "berat"] as const).map((v) => ({ value: v, label: LABEL_KEPARAHAN[v] }))}
+            />
+          </Field>
+          <Field label="Jumlah terdampak (anak)" hint="Koreksi bila hasil verifikasi berbeda">
+            <Input type="number" min={0} value={terdampak} onChange={(_, d) => setTerdampak(d.value)} />
+          </Field>
+          <Caption1 className="text-fg3 sm:col-span-2">
+            Verifikasi mengubah status insiden menjadi Terkonfirmasi dan mengirim alert kedua ke SPPG, Puskesmas, Dinkes,
+            Disdik & BGN.
+          </Caption1>
+        </div>
+      )}
+
       {!edit && (
         <div className="flex flex-wrap gap-2">
           <Button size="small" icon={<EditRegular />} onClick={() => setEdit(true)} disabled={busy}>
@@ -160,12 +208,32 @@ function SatuPengaduan({ p, onBerubah }: { p: PengaduanItem; onBerubah: () => Pr
               key={tujuan}
               size="small"
               appearance={tujuan === "tidak_terbukti" ? "subtle" : "secondary"}
-              disabled={busy || (tujuan === "tidak_terbukti" && !p.tanggapan)}
-              title={tujuan === "tidak_terbukti" && !p.tanggapan ? "Tulis tanggapan berisi alasannya dulu" : undefined}
-              onClick={() => patch({ status: tujuan })}
+              disabled={
+                busy ||
+                (tujuan === "tidak_terbukti" && !p.tanggapan) ||
+                (tujuan === "diverifikasi" && perluKonfirmasi && !keparahan)
+              }
+              title={
+                tujuan === "tidak_terbukti" && !p.tanggapan
+                  ? "Tulis tanggapan berisi alasannya dulu"
+                  : tujuan === "diverifikasi" && perluKonfirmasi && !keparahan
+                    ? "Pilih tingkat keparahan dulu"
+                    : undefined
+              }
+              onClick={() =>
+                patch(
+                  tujuan === "diverifikasi" && perluKonfirmasi
+                    ? {
+                        status: tujuan,
+                        tingkatKeparahan: keparahan ?? undefined,
+                        jumlahTerdampak: terdampak.trim() === "" ? null : Math.max(0, Math.floor(Number(terdampak))),
+                      }
+                    : { status: tujuan }
+                )
+              }
               icon={busy ? <Spinner size="extra-tiny" /> : <CheckmarkRegular />}
             >
-              {LABEL_AKSI[tujuan] ?? tujuan}
+              {tujuan === "diverifikasi" && perluKonfirmasi ? "Konfirmasi insiden" : (LABEL_AKSI[tujuan] ?? tujuan)}
             </Button>
           ))}
         </div>

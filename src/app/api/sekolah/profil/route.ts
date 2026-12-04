@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { jenjangTerdaftar } from "@/lib/jenjang";
@@ -54,6 +55,12 @@ export async function GET() {
       kabupatenKota: sekolah.kabupatenKota,
       jumlahSiswa: sekolah.jumlahSiswa,
     },
+    // Tema E: kontak kepala sekolah = tujuan eskalasi pengingat > 24 jam. Diisi sekolah.
+    kepalaSekolah: {
+      nama: sekolah.kepalaSekolahNama,
+      email: sekolah.kepalaSekolahEmail,
+      noWa: sekolah.kepalaSekolahWa,
+    },
     kelengkapan: {
       distribusiMenunggu: menunggu,
       refleksiMingguIni: refleksi != null,
@@ -72,5 +79,43 @@ export async function GET() {
         alasan: p.alasanTidakBersedia,
       })),
     },
+  });
+}
+
+const kontakSchema = z.object({
+  nama: z.string().trim().max(120).optional().default(""),
+  email: z.union([z.literal(""), z.string().trim().email().max(200)]).optional().default(""),
+  // Nomor WA bebas format (spasi/strip/+62); disimpan apa adanya, dinormalisasi saat kirim.
+  noWa: z
+    .string()
+    .trim()
+    .max(30)
+    .regex(/^[+0-9 ()-]*$/, "Nomor WhatsApp hanya boleh angka")
+    .optional()
+    .default(""),
+});
+
+// Sekolah mengisi kontak kepala sekolah sendiri (Tema E, eskalasi pengingat kepatuhan).
+export async function PATCH(req: Request) {
+  const session = await auth();
+  if (!session?.user || session.user.role !== "sekolah") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const parsed = kontakSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
+  }
+  const { nama, email, noWa } = parsed.data;
+  const sekolah = await prisma.sekolah.findUnique({ where: { userId: session.user.id }, select: { id: true } });
+  if (!sekolah) {
+    return NextResponse.json({ error: "Data sekolah tidak ditemukan untuk akun ini" }, { status: 404 });
+  }
+  const updated = await prisma.sekolah.update({
+    where: { id: sekolah.id },
+    data: { kepalaSekolahNama: nama || null, kepalaSekolahEmail: email || null, kepalaSekolahWa: noWa || null },
+    select: { kepalaSekolahNama: true, kepalaSekolahEmail: true, kepalaSekolahWa: true },
+  });
+  return NextResponse.json({
+    kepalaSekolah: { nama: updated.kepalaSekolahNama, email: updated.kepalaSekolahEmail, noWa: updated.kepalaSekolahWa },
   });
 }
