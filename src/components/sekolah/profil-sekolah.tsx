@@ -20,6 +20,7 @@ export type ProfilSekolahData = {
     kabupatenKota: string | null;
     jumlahSiswa: number | null;
   };
+  kepalaSekolah?: { nama: string | null; email: string | null; noWa: string | null };
   kelengkapan: {
     distribusiMenunggu: number;
     refleksiMingguIni: boolean;

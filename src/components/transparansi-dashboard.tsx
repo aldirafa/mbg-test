@@ -10,9 +10,13 @@ import {
   PeopleCommunityRegular,
   ShieldCheckmarkRegular,
   StarRegular,
+  ChatWarningRegular,
+  DataPieRegular,
 } from "@fluentui/react-icons";
 import { PublicShell } from "@/components/public-shell";
 import { StatTile } from "@/components/ui/stat-tile";
+import { SectionCard } from "@/components/ui/section-card";
+import { DashboardIndikator } from "@/components/dinas/dashboard-indikator";
 
 type Stats = {
   sppgAktif: number;
@@ -21,6 +25,7 @@ type Stats = {
   partisipasiOrangtuaPersen: number | null;
   kepuasanOrangtua: number | null;
   kepuasanKeseluruhan: number | null;
+  tindakLanjut?: { diterima: number; diproses: number; selesai: number };
 };
 
 // Snapshot kondisi sekarang (belum ada data historis buat indikator naik/turun).
@@ -74,8 +79,24 @@ export function TransparansiDashboard() {
           />
         </div>
       )}
+      {stats?.tindakLanjut && (
+        <SectionCard title="Tindak lanjut pengaduan" icon={<ChatWarningRegular />}>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <StatTile label="Diterima" value={stats.tindakLanjut.diterima} />
+            <StatTile label="Diproses" value={stats.tindakLanjut.diproses} tone="warning" />
+            <StatTile label="Selesai" value={stats.tindakLanjut.selesai} tone="success" />
+          </div>
+          <Caption1 className="text-fg3">
+            Jumlah laporan dari sekolah & orang tua menurut tahap penanganannya. Isi laporan tidak ditampilkan.
+          </Caption1>
+        </SectionCard>
+      )}
+      <SectionCard title="Indikator layanan" icon={<DataPieRegular />}>
+        <DashboardIndikator publik />
+      </SectionCard>
       <Caption1 className="inline-flex items-center gap-1.5 text-fg3">
-        <ShieldCheckmarkRegular /> Tidak ada data pribadi siswa, orang tua, atau sekolah yang ditampilkan di halaman ini.
+        <ShieldCheckmarkRegular /> Hanya data agregat: ringkasan per sekolah & per wilayah, tanpa data pribadi siswa atau
+        orang tua. Insiden yang ditampilkan hanya yang sudah terkonfirmasi.
       </Caption1>
     </PublicShell>
   );

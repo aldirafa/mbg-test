@@ -7,6 +7,7 @@ import {
   Button,
   Caption1,
   Field,
+  Input,
   Skeleton,
   SkeletonItem,
   Text,
@@ -82,6 +83,8 @@ export function PengaduanPanel({
   const [isi, setIsi] = useState("");
   const [jenis, setJenis] = useState<JenisPengaduan | null>(null);
   const [kategori, setKategori] = useState<string | null>(null);
+  // Tema E: jumlah anak terdampak (opsional, khusus insiden) -> ikut di alert ke instansi.
+  const [terdampak, setTerdampak] = useState("");
   const [siswaId, setSiswaId] = useState<string | null>(siswaIdAwal ?? anakOpsi?.[0]?.id ?? null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -109,6 +112,9 @@ export function PengaduanPanel({
       body: JSON.stringify({
         isi: isi.trim(),
         ...(berkategori ? { jenis, kategori, siswaId: siswaId ?? undefined } : {}),
+        ...(berkategori && jenis === "insiden" && terdampak.trim() !== "" && Number.isFinite(Number(terdampak))
+          ? { jumlahTerdampak: Math.max(0, Math.floor(Number(terdampak))) }
+          : {}),
         ...extraBody,
       }),
     });
@@ -117,6 +123,7 @@ export function PengaduanPanel({
       setIsi("");
       setJenis(null);
       setKategori(null);
+      setTerdampak("");
       const tiket = data.pengaduan?.nomor ? formatNomorTiket(data.pengaduan.nomor) : null;
       toast(tiket ? `Pengaduan terkirim · ${tiket}` : "Pengaduan terkirim", {
         body: "Status & tanggapan bisa dipantau di daftar di bawah.",
@@ -173,6 +180,11 @@ export function PengaduanPanel({
                     aria-label="Kategori pengaduan"
                   />
                 </Field>
+                {jenis === "insiden" && (
+                  <Field label="Jumlah anak terdampak" hint="Perkiraan, boleh dikosongkan bila belum tahu">
+                    <Input type="number" min={0} inputMode="numeric" value={terdampak} onChange={(_, d) => setTerdampak(d.value)} />
+                  </Field>
+                )}
                 {anakOpsi && anakOpsi.length > 1 && (
                   <Field label="Terkait anak">
                     <Select

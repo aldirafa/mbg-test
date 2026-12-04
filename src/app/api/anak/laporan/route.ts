@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { kirimNotifikasi } from "@/lib/notifikasi";
+import { kirimAlertInsiden } from "@/lib/alert-insiden";
 import { cariPengaduanDobel } from "@/lib/pengaduan-server";
 import { formatNomorTiket, labelKategori, tentukanPenanggungJawab } from "@/lib/pengaduan";
 import { KATEGORI_LAPORAN_ANAK } from "@/lib/suara-anak";
@@ -67,6 +68,12 @@ export async function POST(req: Request) {
     },
   });
 
+  // Tema E: insiden -> alert "Laporan awal" ke Dinas, SPPG & kontak instansi (WA/email).
+  if (k.jenis === "insiden") {
+    await kirimAlertInsiden(pengaduan.id, "laporan_awal");
+    return NextResponse.json({ ok: true, nomorTiket: formatNomorTiket(pengaduan.nomor), keDinas: true });
+  }
+
   const penerima =
     penanggungJawab === "dinas"
       ? await prisma.user.findMany({ where: { role: { in: ["dinas", "admin"] } }, select: { id: true } })
@@ -74,10 +81,7 @@ export async function POST(req: Request) {
   await kirimNotifikasi(
     penerima.map((u) => u.id),
     {
-      judul:
-        k.jenis === "insiden"
-          ? `INSIDEN ${formatNomorTiket(pengaduan.nomor)} dilaporkan siswa`
-          : `Laporan siswa ${formatNomorTiket(pengaduan.nomor)}`,
+      judul: `Laporan siswa ${formatNomorTiket(pengaduan.nomor)}`,
       isi: `${labelKategori(k.kategoriPengaduan)} · ${siswa.sekolah.namaSekolah}: ${uraian.slice(0, 200)}`,
       tautan: penanggungJawab === "dinas" ? "/dinas" : "/sppg",
     }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { kirimNotifikasi } from "@/lib/notifikasi";
+import { kirimAlertInsiden } from "@/lib/alert-insiden";
 import { cariPengaduanDobel } from "@/lib/pengaduan-server";
 import { KODE_KATEGORI_PENGADUAN, formatNomorTiket, labelKategori, tentukanPenanggungJawab } from "@/lib/pengaduan";
 
@@ -16,6 +17,8 @@ const bodySchema = z.object({
   jenis: z.enum(["masukan", "keluhan", "insiden"]),
   kategori: z.string().refine((k) => KODE_KATEGORI_PENGADUAN.includes(k), "Kategori tidak dikenal"),
   distribusiId: z.string().optional(),
+  // Tema E: jumlah anak terdampak (opsional, utk insiden).
+  jumlahTerdampak: z.number().int().min(0).max(100000).nullable().optional(),
 });
 
 export async function GET() {
@@ -48,7 +51,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Data tidak valid" }, { status: 400 });
   }
-  const { isi, jenis, kategori, distribusiId } = parsed.data;
+  const { isi, jenis, kategori, distribusiId, jumlahTerdampak } = parsed.data;
 
   const dobel = await cariPengaduanDobel({ sekolahId: sekolah.id }, isi);
   if (dobel) {
@@ -72,8 +75,15 @@ export async function POST(req: Request) {
       jenis,
       kategori,
       penanggungJawab,
+      jumlahTerdampak: jenis === "insiden" ? (jumlahTerdampak ?? null) : null,
     },
   });
+
+  // Tema E: insiden -> alert "Laporan awal" ke Dinas, SPPG & kontak instansi (WA/email).
+  if (jenis === "insiden") {
+    await kirimAlertInsiden(pengaduan.id, "laporan_awal");
+    return NextResponse.json({ pengaduan });
+  }
 
   const penerima =
     penanggungJawab === "dinas"
@@ -82,10 +92,7 @@ export async function POST(req: Request) {
   await kirimNotifikasi(
     penerima.map((u) => u.id),
     {
-      judul:
-        jenis === "insiden"
-          ? `INSIDEN ${formatNomorTiket(pengaduan.nomor)} dari ${sekolah.namaSekolah}`
-          : `Pengaduan baru ${formatNomorTiket(pengaduan.nomor)} dari ${sekolah.namaSekolah}`,
+      judul: `Pengaduan baru ${formatNomorTiket(pengaduan.nomor)} dari ${sekolah.namaSekolah}`,
       isi: `${labelKategori(kategori)}: ${isi.slice(0, 200)}`,
       tautan: penanggungJawab === "dinas" ? "/dinas" : "/sppg",
     }

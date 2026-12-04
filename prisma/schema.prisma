@@ -176,6 +176,11 @@ model Sekolah {
   modeSuaraAnak             ModeSuaraAnak @default(harian) @map("mode_suara_anak")
   provinsi                  String?       @map("provinsi")
   kabupatenKota             String?       @map("kabupaten_kota")
+  // UT Des 2026 (Tema E): kontak kepala sekolah -- penerima eskalasi pengingat kepatuhan
+  // (> 24 jam terlambat). Diisi sekolah di Profil Sekolah.
+  kepalaSekolahNama         String?       @map("kepala_sekolah_nama")
+  kepalaSekolahEmail        String?       @map("kepala_sekolah_email")
+  kepalaSekolahWa           String?       @map("kepala_sekolah_wa")
 
   user             User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   sppg             Sppg                     @relation(fields: [sppgId], references: [id])
@@ -185,6 +190,7 @@ model Sekolah {
   pengaduanList    Pengaduan[]
   refleksiMingguan RefleksiMingguan[]
   pengumuman       PengumumanTindakLanjut[]
+  pengingat        PengingatKepatuhan[]
 
   @@map("sekolah")
 }
@@ -605,33 +611,41 @@ model Rating {
 // harus terikat 1 distribusi tertentu (distribusiId opsional), dan Dinas yang kelola
 // status-nya end-to-end (diterima -> ditindaklanjuti -> selesai).
 model Pengaduan {
-  id              String                    @id @default(cuid())
-  sekolahId       String?                   @map("sekolah_id")
-  orangtuaId      String?                   @map("orangtua_id")
-  sppgId          String?                   @map("sppg_id")
-  distribusiId    String?                   @map("distribusi_id")
-  isi             String
-  fotoUrl         String?                   @map("foto_url")
-  status          StatusPengaduan           @default(diterima)
-  createdAt       DateTime                  @default(now()) @map("created_at")
+  id               String                    @id @default(cuid())
+  sekolahId        String?                   @map("sekolah_id")
+  orangtuaId       String?                   @map("orangtua_id")
+  sppgId           String?                   @map("sppg_id")
+  distribusiId     String?                   @map("distribusi_id")
+  isi              String
+  fotoUrl          String?                   @map("foto_url")
+  status           StatusPengaduan           @default(diterima)
+  createdAt        DateTime                  @default(now()) @map("created_at")
   // --- UT Des 2026 (orang tua): tiket, kategori, penanggung jawab, tanggapan ---------
   // Nomor tiket berurutan, ditampilkan sbg "PGD-000123" (formatNomorTiket di
   // src/lib/pengaduan.ts). Record lama otomatis kebagian nomor saat kolom ditambahkan.
-  nomor           Int                       @unique @default(autoincrement())
+  nomor            Int                       @unique @default(autoincrement())
   // Nullable: pengaduan lama (sebelum revisi ini) gak punya jenis/kategori.
-  jenis           JenisPengaduan?
-  kategori        String?
+  jenis            JenisPengaduan?
+  kategori         String?
   // Anak yg terkait (opsional) -- pengaduan orang tua, atau PELAPOR kalau dariSiswa.
-  siswaId         String?                   @map("siswa_id")
+  siswaId          String?                   @map("siswa_id")
   // UT Des 2026 (Tema C): laporan masalah langsung dari anak lewat halaman Suara Anak.
   // Ditampilkan sbg "Siswa (anonim)"; identitas cuma utk role admin.
-  dariSiswa       Boolean                   @default(false) @map("dari_siswa")
+  dariSiswa        Boolean                   @default(false) @map("dari_siswa")
   // Diisi otomatis saat dibuat: insiden -> dinas, lainnya -> sppg (Dinas tetap bisa lihat
   // semua). Judgment call, lihat docs/pertanyaan-tim-tema-a.md.
-  penanggungJawab PenanggungJawabPengaduan? @map("penanggung_jawab")
+  penanggungJawab  PenanggungJawabPengaduan? @map("penanggung_jawab")
   // Ringkasan tindak lanjut yg bisa dibaca pelapor -- diisi Dinas/Admin.
-  tanggapan       String?
-  updatedAt       DateTime                  @default(now()) @updatedAt @map("updated_at")
+  tanggapan        String?
+  updatedAt        DateTime                  @default(now()) @updatedAt @map("updated_at")
+  // --- UT Des 2026 (Tema E): insiden keamanan pangan -----------------------------------
+  // Jumlah anak terdampak (diisi pelapor, opsional) & tingkat keparahan (ditetapkan Dinas
+  // saat mengonfirmasi). `terkonfirmasiAt` null = "Laporan awal" (langsung memicu alert),
+  // terisi = "Terkonfirmasi" setelah verifikasi pihak berwenang.
+  jumlahTerdampak  Int?                      @map("jumlah_terdampak")
+  tingkatKeparahan TingkatKeparahan?         @map("tingkat_keparahan")
+  terkonfirmasiAt  DateTime?                 @map("terkonfirmasi_at")
+  alertInsiden     AlertInsiden[]
 
   sekolah    Sekolah?    @relation(fields: [sekolahId], references: [id])
   orangtua   Orangtua?   @relation(fields: [orangtuaId], references: [id])
@@ -841,4 +855,79 @@ model RencanaMenu {
   @@unique([sppgId, tanggal, untukWaktu, jenjang])
   @@index([sppgId, tanggal])
   @@map("rencana_menu")
+}
+
+// ================================================================================
+// UT Des 2026 -- Tema E: Dashboard Dinas, kepatuhan pengisian, alert insiden
+// ================================================================================
+
+enum TingkatKeparahan {
+  ringan
+  sedang
+  berat
+}
+
+enum InstansiKontak {
+  sppg
+  puskesmas
+  dinkes
+  disdik
+  bgn
+  lainnya
+}
+
+enum JenisPengingat {
+  konfirmasi
+  refleksi
+}
+
+// Daftar kontak penerima alert insiden keamanan pangan (jawaban tim: SPPG, Puskesmas,
+// Dinkes, Disdik, BGN lewat WhatsApp & email). Dikelola Dinas. kabupatenKota kosong =
+// menerima alert dari semua wilayah.
+model KontakInstansi {
+  id            String         @id @default(cuid())
+  nama          String
+  instansi      InstansiKontak
+  email         String?
+  noWa          String?        @map("no_wa")
+  kabupatenKota String?        @map("kabupaten_kota")
+  aktif         Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@map("kontak_instansi")
+}
+
+// Jejak pengingat kepatuhan yg sudah dikirim (idempoten: 1 baris per jenis+ref+level).
+// level 1 = operator sekolah, 2 = kepala sekolah (> 24 jam), 3 = Dinas (> 48 jam).
+// refKey: distribusiId (konfirmasi) atau "<sekolahId>|<YYYY-MM-DD Senin>" (refleksi).
+model PengingatKepatuhan {
+  id         String         @id @default(cuid())
+  jenis      JenisPengingat
+  sekolahId  String         @map("sekolah_id")
+  refKey     String         @map("ref_key")
+  level      Int
+  terkirimAt DateTime       @default(now()) @map("terkirim_at")
+
+  sekolah Sekolah @relation(fields: [sekolahId], references: [id], onDelete: Cascade)
+
+  @@unique([jenis, refKey, level])
+  @@index([sekolahId, terkirimAt])
+  @@map("pengingat_kepatuhan")
+}
+
+// Jejak alert insiden yg dikirim (tahap laporan_awal / terkonfirmasi) + daftar penerima,
+// supaya Dinas bisa melihat siapa saja yg sudah dikabari.
+model AlertInsiden {
+  id          String   @id @default(cuid())
+  pengaduanId String   @map("pengaduan_id")
+  tahap       String
+  // [{ nama, instansi, email?, noWa?, kanal: string[] }]
+  penerima    Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  pengaduan Pengaduan @relation(fields: [pengaduanId], references: [id], onDelete: Cascade)
+
+  @@index([pengaduanId])
+  @@map("alert_insiden")
 }

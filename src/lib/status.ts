@@ -3,7 +3,7 @@
 // maknanya pada seluruh portal"). SATU sumber label & definisi buat Sekolah, SPPG, Orang
 // Tua, & Dinas -- komponen <StatusBadge>/<KamusStatus> baca dari sini.
 
-export type JenisStatus = "distribusi" | "pengaduan" | "flag" | "koreksi" | "bankMenu";
+export type JenisStatus = "distribusi" | "pengaduan" | "flag" | "koreksi" | "bankMenu" | "insiden" | "kepatuhan";
 
 export type DefinisiStatus = {
   label: string;
@@ -149,6 +149,63 @@ export const KAMUS_STATUS: Record<JenisStatus, { judul: string; satuan: string; 
         definisi: "Dinas menolak. Data penerimaan tidak berubah.",
         pemicu: "Dinas menolak koreksi.",
         oleh: "Dinas",
+        warna: "danger",
+      },
+    },
+  },
+  // Tema E (UT Des 2026): status verifikasi insiden keamanan pangan (jawaban tim: bedakan
+  // "Laporan awal" dari kejadian yg sudah "Terkonfirmasi"). Berlaku di samping status
+  // pengaduan biasa (insiden tetap menjalani diterima -> diverifikasi -> ... -> selesai).
+  insiden: {
+    judul: "Status verifikasi insiden",
+    satuan: "1 laporan insiden keamanan pangan",
+    status: {
+      laporan_awal: {
+        label: "Laporan awal",
+        tahap: "proses",
+        definisi: "Insiden dilaporkan dan belum diverifikasi pihak berwenang. Alert sudah dikirim ke SPPG, Puskesmas, Dinkes, Disdik, dan BGN.",
+        pemicu: "Orang tua, sekolah, atau siswa melaporkan insiden.",
+        oleh: "Pelapor (alert dikirim otomatis oleh sistem)",
+        warna: "warning",
+      },
+      terkonfirmasi: {
+        label: "Terkonfirmasi",
+        tahap: "hasil",
+        definisi: "Insiden sudah diverifikasi Dinas, dengan tingkat keparahan ditetapkan. Alert kedua dikirim.",
+        pemicu: "Dinas memverifikasi laporan insiden.",
+        oleh: "Dinas",
+        warna: "danger",
+      },
+    },
+  },
+  // Tema E (UT Des 2026): status kepatuhan pengisian sekolah -- supaya laporan yg BELUM
+  // diisi tidak terbaca sebagai "tidak ada masalah".
+  kepatuhan: {
+    judul: "Status kepatuhan pengisian",
+    satuan: "1 kewajiban isi (konfirmasi penerimaan atau refleksi mingguan)",
+    status: {
+      lengkap: {
+        label: "Lengkap",
+        tahap: "hasil",
+        definisi: "Sudah diisi.",
+        pemicu: "Sekolah mengisi konfirmasi/refleksi.",
+        oleh: "Sekolah",
+        warna: "success",
+      },
+      belum_diisi: {
+        label: "Belum diisi",
+        tahap: "proses",
+        definisi: "Belum diisi, tapi masih dalam batas waktu (konfirmasi ≤ 2 jam setelah estimasi tiba; refleksi ≤ Senin 12.00).",
+        pemicu: "Ada kewajiban isi yang baru muncul.",
+        oleh: "Sistem",
+        warna: "informative",
+      },
+      terlambat: {
+        label: "Terlambat",
+        tahap: "proses",
+        definisi: "Lewat batas waktu dan belum diisi. Pengingat dikirim ke operator sekolah, lalu kepala sekolah (> 24 jam), lalu Dinas (> 48 jam).",
+        pemicu: "Batas waktu terlewati.",
+        oleh: "Sistem",
         warna: "danger",
       },
     },

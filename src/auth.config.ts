@@ -23,7 +23,10 @@ export const authConfig = {
         nextUrl.pathname.startsWith("/api/anak") ||
         // Dashboard transparansi publik (Fase 2, Bagian 6.6) -- publik, agregat saja.
         nextUrl.pathname.startsWith("/transparansi") ||
-        nextUrl.pathname.startsWith("/api/publik");
+        nextUrl.pathname.startsWith("/api/publik") ||
+        // Tema E: endpoint pengingat kepatuhan, dipanggil GitHub Actions per jam. Dilindungi
+        // Bearer CRON_SECRET di route-nya sendiri (bukan sesi login).
+        nextUrl.pathname.startsWith("/api/cron");
 
       if (isPublicRoute) return true;
       return isLoggedIn;

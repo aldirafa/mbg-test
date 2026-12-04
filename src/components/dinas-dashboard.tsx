@@ -34,6 +34,7 @@ import {
   FlagRegular,
   SettingsRegular,
   TaskListLtrRegular,
+  ClipboardTaskListLtrRegular,
 } from "@fluentui/react-icons";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { SekolahLokasiManager } from "@/components/sekolah-lokasi-manager";
@@ -45,6 +46,11 @@ import { PengumumanManager } from "@/components/dinas/pengumuman-manager";
 import { RegistrasiSekolahManager } from "@/components/dinas/registrasi-sekolah-manager";
 import { FeedbackAnakViewer } from "@/components/feedback-anak-viewer";
 import { DinasStatistik } from "@/components/dinas-statistik";
+import { DashboardIndikator } from "@/components/dinas/dashboard-indikator";
+import { AlertInsidenPanel } from "@/components/dinas/alert-insiden-panel";
+import { KepatuhanPanel } from "@/components/dinas/kepatuhan-panel";
+import { KontakInstansiManager } from "@/components/dinas/kontak-instansi-manager";
+import { ImporSiswaDinas } from "@/components/dinas/impor-siswa-dinas";
 import { SectionCard } from "@/components/ui/section-card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -64,7 +70,7 @@ type Flag = {
 };
 
 type FilterValue = "semua" | "terbuka" | "ditindaklanjuti" | "selesai";
-type TabValue = "flag" | "statistik" | "kelola";
+type TabValue = "flag" | "statistik" | "kepatuhan" | "kelola";
 
 const STATUS: Record<string, { label: string; color: BadgeProps["color"] }> = {
   terbuka: { label: "Terbuka", color: "danger" },
@@ -215,13 +221,18 @@ export function DinasDashboard() {
         <StatTile label="Selesai" value={counts.selesai} icon={<CheckmarkCircleRegular />} tone="success" />
       </div>
 
+      <AlertInsidenPanel onKelola={() => setTab("kelola")} />
+
       <div className="-mx-1 overflow-x-auto">
         <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as TabValue)} size="large">
           <Tab value="flag" icon={<FlagRegular />}>
             Flag Triangulasi
           </Tab>
           <Tab value="statistik" icon={<DataPieRegular />}>
-            Statistik
+            Indikator
+          </Tab>
+          <Tab value="kepatuhan" icon={<ClipboardTaskListLtrRegular />}>
+            Kepatuhan
           </Tab>
           <Tab value="kelola" icon={<SettingsRegular />}>
             Pengelolaan
@@ -327,15 +338,19 @@ export function DinasDashboard() {
         </div>
       )}
 
-      {tab === "statistik" && <DinasStatistik />}
+      {tab === "statistik" && <DashboardIndikator tambahanBulanan={<DinasStatistik />} />}
+
+      {tab === "kepatuhan" && <KepatuhanPanel />}
 
       {tab === "kelola" && (
         <div className="flex flex-col gap-3">
           <PengaduanManager />
+          <KontakInstansiManager />
           <KoreksiManager />
           <PengumumanManager />
           <FeedbackAnakViewer />
           <RegistrasiSekolahManager />
+          <ImporSiswaDinas />
           <SekolahLokasiManager />
           <SppgProfilManager />
         </div>

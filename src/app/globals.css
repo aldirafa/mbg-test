@@ -46,6 +46,8 @@ Segoe UI. Dipakai sebagai fallback ketika Segoe UI tidak terpasang. */
   /* = colorNeutralBackground3 webLight */
   --app-fg: #242424;
   color-scheme: light;
+  /* Grafik dashboard (Tema E): satu seri = biru referensi dataviz, divalidasi thd surface. */
+  --viz-series-1: #257de0;
 }
 
 :root[data-theme="dark"] {
@@ -53,6 +55,7 @@ Segoe UI. Dipakai sebagai fallback ketika Segoe UI tidak terpasang. */
   /* = colorNeutralBackground3 webDark */
   --app-fg: #ffffff;
   color-scheme: dark;
+  --viz-series-1: #338ced;
 }
 
 @theme inline {
